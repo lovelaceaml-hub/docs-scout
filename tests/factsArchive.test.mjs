@@ -8,6 +8,7 @@ import {
   factIdentity,
   mergeRuns,
   parseFactSheet,
+  pruneOldRuns,
   readCursor,
   readRunsSince,
   saveFactsSidecar,
@@ -156,4 +157,28 @@ test("parseFactSheet stops at the sources table and keeps no junk facts", () => 
   const parsed = parseFactSheet(sheet);
   assert.equal(parsed.facts.length, 1);
   assert.equal(parsed.generatedAt, "2026-07-28T08:20:00.000Z");
+});
+
+test("old fact files are pruned, and nothing else in the folder is touched", () => {
+  const dir = tmpDir();
+  const facts = path.join(dir, "facts");
+  fs.mkdirSync(facts, { recursive: true });
+  const names = [
+    "2026-01-02-08-20-00-daily.txt",
+    "2026-01-02-08-20-00-daily.json",
+    "week-2026-01-04-combined.txt",
+    "2026-07-28-08-20-00-daily.json",
+    "week-2026-07-26-combined.txt",
+    "something-anthony-saved.txt",
+  ];
+  for (const n of names) fs.writeFileSync(path.join(facts, n), "x", "utf8");
+
+  const removed = pruneOldRuns({ dataDir: dir, now: "2026-07-31T08:40:00.000Z", keepDays: 90 });
+  assert.equal(removed, 3);
+  const left = fs.readdirSync(facts).sort();
+  assert.deepEqual(left, ["2026-07-28-08-20-00-daily.json", "something-anthony-saved.txt", "week-2026-07-26-combined.txt"]);
+});
+
+test("pruning a folder that is not there is not an error", () => {
+  assert.equal(pruneOldRuns({ dataDir: path.join(tmpDir(), "nope") }), 0);
 });

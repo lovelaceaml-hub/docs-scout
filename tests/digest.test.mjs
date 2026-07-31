@@ -227,3 +227,18 @@ test("the offline template groups by area and keeps every fact", () => {
   assert.match(md, /## Community worth a look/);
   for (const n of [1, 2, 3]) assert.match(md, new RegExp(`Fact number ${n}`));
 });
+
+test("a fallback brief never claims a write-up was checked, because there was none", async () => {
+  const good = await writeBrief({ ...base, entries: [entry(1)], runModel: async () => "The week [1].\n\n## Official — Claude Code\n- real [1]" });
+  assert.match(good.markdown, /checked against the fact sheet/);
+
+  const fell = await writeBrief({
+    ...base,
+    entries: [entry(1)],
+    runModel: async () => {
+      throw new Error("claude exit 1");
+    },
+  });
+  assert.equal(fell.markdown.includes("checked against the fact sheet"), false);
+  assert.match(fell.markdown, /copied straight off the fact sheet/);
+});

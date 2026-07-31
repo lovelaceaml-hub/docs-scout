@@ -11,7 +11,9 @@
 
   "factsheet": {
     "maxBodyChars": 4000,
-    "maxItemsPerSource": 25
+    "maxItemsPerSource": 25,
+    "keepDays": 90,
+    "_keepDays_comment": "Saved fact sheets older than this are removed at the end of the Sunday run. Only the current week is ever read back; git holds the briefs that were written from the rest."
   },
 
   "ledger": {

@@ -254,6 +254,45 @@ export function readCursor(file, { now = new Date().toISOString(), fallbackDays 
   return { since: new Date(ms).toISOString(), fromMarker: false };
 }
 
+/**
+ * Keep the fact folder bounded.
+ *
+ * A run saves a sheet, a sidecar and sometimes an HTML view — call it 300KB a
+ * day — and this job is meant to run for years unattended. Only the current
+ * week is ever read back, so anything older than `keepDays` is history nobody
+ * consults; git holds the briefs that were written from it. Deliberately
+ * generous (90 days by default) and deliberately narrow: it only ever removes
+ * files whose names match a saved run or a combined week sheet, so an unrelated
+ * file dropped into this folder is never touched.
+ */
+export function pruneOldRuns({ dataDir, now = new Date().toISOString(), keepDays = 90, log = () => {} }) {
+  const dir = path.join(dataDir, "facts");
+  const cutoff = Date.parse(now) - keepDays * 86400000;
+  if (!Number.isFinite(cutoff)) return 0;
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return 0;
+  }
+  const OURS = /^(\d{4}-\d{2}-\d{2})-\d{2}-\d{2}-\d{2}-(daily|weekly)\.(json|txt|html)$|^week-(\d{4}-\d{2}-\d{2})-combined\.(txt|html)$/;
+  let removed = 0;
+  for (const name of names) {
+    const m = name.match(OURS);
+    if (!m) continue;
+    const day = Date.parse(`${m[1] || m[4]}T00:00:00.000Z`);
+    if (!Number.isFinite(day) || day >= cutoff) continue;
+    try {
+      fs.unlinkSync(path.join(dir, name));
+      removed += 1;
+    } catch (err) {
+      log(`prune: could not remove ${name} — ${err.message}`);
+    }
+  }
+  if (removed > 0) log(`prune: removed ${removed} fact file(s) older than ${keepDays} days`);
+  return removed;
+}
+
 export function writeCursor(file, now) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify({ lastRunAt: now }, null, 2)}\n`, "utf8");

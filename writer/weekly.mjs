@@ -28,6 +28,7 @@ import { renderFactSheet, renderFactSheetHtml } from "../collector/lib/factsheet
 import {
   factIdentity,
   mergeRuns,
+  pruneOldRuns,
   readCursor,
   readRunsSince,
   saveFactsSidecar,
@@ -262,6 +263,10 @@ export async function runWeekly({
     });
 
     writeCursor(cursorFile, now);
+    // Only the current week is ever read back, and this folder is written to
+    // every single day. Pruning here, after the marker has advanced, is the one
+    // moment nothing can still need an old file.
+    pruneOldRuns({ dataDir, now, keepDays: config.factsheet?.keepDays ?? 90, log });
 
     const fallbacks = written.filter((w) => w.usedFallback).length;
     const ok = failures.length === 0 && fallbacks === 0 && !summary.commit?.error;

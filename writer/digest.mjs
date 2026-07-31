@@ -370,20 +370,26 @@ function header({ brief, date, entries }) {
   ].join("\n");
 }
 
+/**
+ * The footer has to be true in both modes. A fallback brief was never written,
+ * so it cannot claim its lines were checked before writing — it is the sheet's
+ * own items, copied out.
+ */
 function footer({ sheetName, usedFallback, dropped }) {
-  const bits = [
-    "",
-    "---",
-    "",
+  const bits = ["", "---", ""];
+  if (usedFallback) {
+    bits.push(
+      `*No write-up was produced this week, so the items above are copied straight off the fact sheet \`${sheetName}\` — ` +
+        `nothing was summarised, judged or left out.*`,
+    );
+    return bits.join("\n");
+  }
+  bits.push(
     `*Every line above was checked against the fact sheet \`${sheetName}\` before it was written — nothing here was written from memory.*`,
-  ];
+  );
   if (dropped > 0) {
     bits.push("");
     bits.push(`*${dropped} ${dropped === 1 ? "sentence was" : "sentences were"} removed for citing nothing on that sheet.*`);
-  }
-  if (usedFallback) {
-    bits.push("");
-    bits.push("*This week's write-up fell back to the raw list — see the note at the top.*");
   }
   return bits.join("\n");
 }
