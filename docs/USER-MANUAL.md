@@ -16,10 +16,41 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Sections 1–5 of 11. The **collector** works, and the **daily job is now live** —
-`com.anthony.docs-scout-daily` runs every morning at 08:20 on its own. Weekly briefs
-(Section 6) are not built yet, so Sunday morning is still quiet; what runs today is the
-same-day alert.
+Sections 1–6 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
+morning at 08:20 and stays silent unless something is genuinely major;
+`com.anthony.docs-scout-weekly` runs **Sunday at 08:40** and writes the three briefs.
+
+### Sunday morning
+
+One ping: *"3 briefs ready: AI Tools 9 · Web Stack 5 · AI News 12."* Three files appear
+in three places, all the same three briefs:
+
+| Where | What it is | Best for |
+|---|---|---|
+| **Google Drive → Docs Scout** | Word documents, dated | reading on your phone in the Drive app |
+| `digests/` in this project | markdown, committed to git | reading on the Mac, and the permanent record |
+| GitHub | pushed automatically | every past week, searchable |
+
+Each brief opens with two sentences — *if you read nothing else this week, this is it* —
+then what changed, grouped by product, then a short "community worth a look". If a
+source failed that week it is named at the bottom, so a quiet section is never a
+mystery.
+
+**Nothing in a brief is written from memory.** Every sentence had to point at a specific
+numbered line in that week's fact sheet, and anything that pointed at nothing was deleted
+before you saw it. The footer names the sheet, which lives in `data/facts/` if you ever
+want to check a claim.
+
+**If Claude is unavailable on a Sunday**, the brief still arrives — as the raw list of
+what changed, with a line at the top saying so. It is less pleasant to read and it is
+never missing.
+
+**Something that already alerted you during the week** appears in Sunday's brief marked
+*(alerted Tue)*, so you know you have seen it. Your phone is never buzzed twice for the
+same thing.
+
+**A week where genuinely nothing happened sends no ping at all** — the briefs are still
+written and committed, but silence stays the healthy answer.
 
 As of Section 5 the watcher covers the **wider AI world** as well as your build stack:
 Anthropic, OpenAI/ChatGPT, Google Gemini, Firebase, the image generators, the local/free
@@ -211,9 +242,18 @@ quiet on a weekday, that is the correct outcome, not a broken job.
 - *"A source says FAILED"* — that is the honest answer, and one dead source never stops the
   others. If the same one fails for a week, its adapter needs a look.
 - *"Did today's run actually happen?"* — check `~/Automation/heartbeats.jsonl` for a line
-  with `"job":"docs-scout-daily"`. `"ok":true` means it ran cleanly (silence or an alert
-  both count as clean); `"ok":false` means the AI triage step failed and fell back to a safe
-  default — Watchman will flag it.
+  with `"job":"docs-scout-daily"` (or `"docs-scout-weekly"` on a Sunday). `"ok":true` means
+  it ran cleanly (silence or an alert both count as clean); `"ok":false` means something
+  degraded — a failed source, a brief that fell back to the raw list, a push that did not
+  go through — and the line says which. Watchman flags a job that stops running at all.
+- *"Sunday came and went with no ping"* — either nothing changed anywhere (possible, but
+  unlikely across twenty-one sources) or the job did not run. The briefs are written either
+  way, so look in `digests/` first: if this week's three files are there, the run worked and
+  the week really was quiet.
+- *"The Word copies did not appear in Drive"* — the markdown always ships regardless; the
+  Word step is best effort. Check that Google Drive is actually mounted (open
+  `~/Library/CloudStorage/`), then run `node writer/weekly.mjs --no-collect` to rebuild
+  from what the week already saved, without re-fetching anything.
 - *"I want to see today's full run without waiting for 08:20"* — `node writer/daily.mjs
   --dry-run` runs the real thing (fetch, triage, the double-gate) but never sends a real
   notification, so it's safe to run any time.

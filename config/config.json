@@ -28,7 +28,18 @@
     "_comment": "Model-per-stage, see the plan's 'Pipeline and models' section. Fallback chains (retry model, deterministic fallback) live in code, not here — only the primary model choice is config.",
     "triage": { "model": "haiku", "retryModel": "sonnet", "timeoutMs": 120000 },
     "alertGate": { "model": "sonnet", "timeoutMs": 120000 },
-    "alertProse": { "model": "sonnet", "timeoutMs": 120000 }
+    "alertProse": { "model": "sonnet", "timeoutMs": 120000 },
+    "digest": {
+      "model": "sonnet",
+      "timeoutMs": 900000,
+      "maxFactChars": 2500,
+      "_comment": "One call per brief on Sunday. The timeout is generous because the AI-news brief can carry sixty-odd facts and the whole job has a 25-minute budget; maxFactChars is how much of each fact's own text the writer is shown."
+    }
+  },
+
+  "output": {
+    "_comment": "Word copies of the three Sunday briefs, so they open properly in the Google Drive app on his phone. The markdown in digests/ stays the committed source of truth. Section 9 uses this same folder for the content archive.",
+    "driveFolder": "/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/Docs Scout"
   },
 
   "sources": {

@@ -346,3 +346,122 @@ call); a downgraded gate does not alert; a fully broken triage model never throw
 `ok:false` on the heartbeat; an unexpected exception anywhere is caught and also reports
 `ok:false` rather than crashing; `--dry-run` never touches the ledger, the fact-sheet file,
 or the heartbeat.
+
+## Section 6 — the three Sunday briefs
+
+The two-halves architecture pays out here. The collector has spent five sections producing
+numbered facts and refusing to interpret them; this section is the first time anything
+writes prose Anthony reads, and the rule that makes it safe is the same rule the fact sheet
+was designed for: **a sentence that cannot point at a numbered line is deleted before he
+sees it.**
+
+### The week problem, and why every run now saves a sidecar
+
+The ledger hands out a fact exactly once. That is correct for the daily job — it is what
+makes a rerun silent — but it means the Sunday fetch returns almost nothing, because the
+week's news was already handed to Monday through Saturday. Brief C made this acute: most
+AI-news facts arrive on a weekday, so a brief built only from Sunday's own fetch would be
+empty of exactly the news it exists to report.
+
+So every run (daily, weekly, and a hand-run `collector/main.mjs`) now writes a `.json`
+sidecar next to its fact sheet holding the exact in-memory facts, and
+`collector/lib/factsArchive.mjs` reads them all back. Two details earned their keep:
+
+- **The plain `.txt` sheet is parsed as a fallback**, only for a run with no sidecar. That
+  covers runs saved before this existed and a sidecar lost to a half-write. Parsing our own
+  rendered text is a fallback, never the path — a parsed fact has no dedupe key and merges
+  on its URL, which is the weaker branch.
+- **The combined week sheet lives in the same folder** and would otherwise be read back as a
+  run next Sunday, counting every fact twice. `readRunsSince()` only accepts filenames
+  matching a run's exact `YYYY-MM-DD-HH-MM-SS-{daily,weekly}` shape.
+
+`data/state/weekly-run.json` marks where last Sunday ended. A missing or corrupt marker
+falls back to eight days, never to the beginning of time — a first run must not sweep three
+months into one brief.
+
+### One sheet, global numbers, three slices
+
+The merged week is rendered as ONE combined sheet (`data/facts/week-YYYY-MM-DD-combined.txt`)
+and the numbering is global across all three briefs. Each brief is then given only its own
+slice. That has a useful property: a number belonging to another brief is not in this
+brief's allowed set, so a bullet citing it fails the post-check exactly like an invented
+one. Cross-contamination between briefs is caught by the same machinery that catches
+hallucination, without a second mechanism.
+
+(Section 3's build log warned that triage's internal `[n]` numbering is not a saved file's
+numbering. That is still true and is why the briefs cite fresh from this sheet, which they
+are handed directly, rather than from anything triage produced.)
+
+### What the model writes, and what it is not allowed to write
+
+`writer/digest.mjs` calls sonnet once per brief and then runs five deterministic passes over
+what comes back:
+
+1. **`enforceCitations`** — every bullet must carry a `[n]` from this brief's allowed set, or
+   it is deleted and counted. If *every* bullet fails, that is treated as a failed call and
+   the offline template ships instead.
+2. **`checkLede`** — the opening two sentences are not a bullet, so pass 1 ignores them, but
+   they are the one thing he is guaranteed to read. An uncited lede is replaced rather than
+   deleted.
+3. **`markAlerted`** — a bullet about something that already buzzed his phone gets
+   `(alerted Tue)` appended, from the alerts ledger, in code. The prompt is told about it
+   too, but the guarantee comes from the ledger, not from the model remembering.
+4. **`stripCitations`** — the `[n]` markers come out. He wants a brief, not a citation
+   apparatus; the footer names the sheet if he ever wants to check one. Markdown links are
+   left alone (the regex refuses a `]` followed by `(`).
+5. **`tidyMarkdown` + `dropEmptyHeadings`** — blank lines around headings (models reliably
+   write `## Heading` straight into the first bullet), then any heading with nothing under
+   it is removed. That is what the plan means by "empty section → dropped heading": there is
+   never a heading saying "nothing this week".
+
+Two sections are **not** written by a model at all: "Guide updates this week" (Section 8
+hands them in already known) and "Sources that failed" (a list the collector produced).
+Assembling those in code means they cannot be embellished.
+
+### The offline fallback is not a stub
+
+Any failure — the call, an empty answer, a response where nothing cited anything — produces
+a deterministic markdown list of the same facts, grouped by area, with a plain line at the
+top saying the write-up could not be produced and why. It is worse to read and it is never
+missing. `runWeekly` still saves it, still sends the one ping, still commits, and reports
+`ok:false` on the heartbeat so Watchman sees the degradation.
+
+### Delivery: three places, none of them able to stop the others
+
+- **`digests/*.md`** — the committed source of truth.
+- **Word into Google Drive** — `scripts/md-to-docx.py` (python-docx 1.2.0; there is no
+  pandoc on this Mac) writes `<date> <Brief Title>.docx` into the Drive mount, because the
+  Drive app on a phone renders a Word file and shows a markdown file as raw hashes.
+  `driveAvailable()` checks the **parent** exists, because an unmounted CloudStorage path
+  looks exactly like an ordinary missing directory and creating it would silently write to
+  the internal disk.
+- **git** — `commitAndPush` stages only the named paths (never `-A`, in a job nobody is
+  watching), sets `GIT_TERMINAL_PROMPT=0` so a credential problem fails in seconds instead
+  of hanging until launchd gives up, and never throws.
+
+The ping is one notification for all three briefs, and it only mentions Drive if a copy
+actually landed there. A week with zero facts sends no ping at all — Watchman doctrine
+survives the deliverable.
+
+### Live-fire verification actually performed (section 6)
+
+Three briefs were written twice for real, from facts genuinely accumulated by sections 1–5,
+and read critically both times. The first pass found three real defects: the subtitle
+claimed "N things changed" when N is the fact count rather than the bullet count, headings
+ran straight into their first bullet, and the write-up referred to Anthony in the third
+person because the profile card describes him that way. All three were fixed — two in code
+(deterministic), one in the prompt. The Word conversion was verified by unzipping the
+resulting `.docx` and confirming the hyperlink relationship and run properties, not just by
+checking the file existed.
+
+## Tests (section 6)
+
+270 tests total (216 from sections 1–5 plus 54 new), still with no network, no `gh`, no
+token, no subprocess and no real notification. `tests/digest.test.mjs` proves the citation
+post-check on its own; `tests/weekly.test.mjs` proves the orchestration through injected
+`collect`/`briefFn`/`notifyFn`/`driveFn`/`commitFn`/`heartbeatFn` — including that a week
+built from three separate runs reads in chronological order, that the same item found twice
+becomes one numbered fact, that a forced brief failure still saves and still notifies while
+reporting `ok:false`, that a failed Drive copy never stops the ping or the commit, and that
+`--dry-run` leaves the week marker exactly where it was. `tests/delivery.test.mjs` covers the
+Word and git boundaries, including that `git add -A` is never reachable.

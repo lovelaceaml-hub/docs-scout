@@ -26,6 +26,7 @@ import { renderFactSheet } from "../collector/lib/factsheet.mjs";
 import { triage } from "./triage.mjs";
 import { doubleGate, writeAlertProse, alertKey } from "./alert.mjs";
 import { alertsLedger } from "./lib/alertsLedger.mjs";
+import { saveFactsSidecar, stemFor } from "../collector/lib/factsArchive.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,8 +44,13 @@ function writeFactSheetFile({ dataDir, facts, sourceRows, failures, now, config 
   });
   const dir = path.join(dataDir, "facts");
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${now.slice(0, 19).replace(/[:T]/g, "-")}-daily.txt`);
+  const stem = stemFor(now, "daily");
+  const file = path.join(dir, `${stem}.txt`);
   fs.writeFileSync(file, sheet, "utf8");
+  // The structured copy Sunday reads back. The ledger will not hand these facts
+  // to the weekly run a second time, so if today's are not saved here they are
+  // simply gone by Sunday — see writer/lib/factsArchive.mjs.
+  saveFactsSidecar({ dataDir, stem, mode: "daily", now, facts });
   return file;
 }
 

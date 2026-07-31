@@ -78,29 +78,74 @@ ledger. `--test-alert` is the opposite: it skips AI and the fetch entirely and o
 the banner/ntfy wiring itself works, which is also how to check whether the phone is
 actually subscribed to the ntfy topic (see USER-MANUAL.md).
 
-## Scheduling
+## Running the weekly writer by hand
 
-Both launchd jobs, once both exist:
+```bash
+cd ~/Projects/docs-scout
+node writer/weekly.mjs               # the real Sunday job
+node writer/weekly.mjs --dry-run     # write the briefs, but no Word copies, no ping,
+                                     #   no commit, and the week marker stays put
+node writer/weekly.mjs --no-collect  # skip the fetch; write from what the week already saved
+```
+
+`--no-collect` is the fast way to iterate on the briefs themselves: the weekly fetch takes
+five to six minutes, and the writing does not need it if the week's runs are already on
+disk. Combine the two (`--no-collect --dry-run`) to rewrite the briefs as often as you like
+without touching Drive, git or the phone.
+
+### How a brief knows what happened on a Tuesday
+
+The ledger only ever hands out a fact once, so anything the daily job found is not offered
+again on Sunday. Every run therefore saves a structured copy of its facts next to its fact
+sheet in `data/facts/`, and the Sunday job reads back **every run since the last Sunday**,
+merges them (the same item found twice becomes one), and renders one combined sheet —
+`data/facts/week-YYYY-MM-DD-combined.txt`. Those are the numbers the briefs cite.
+
+`data/state/weekly-run.json` is the marker for "last Sunday". Delete it and the next run
+falls back to the previous eight days, which is the safe answer rather than the whole
+history.
+
+## Scheduling
 
 | Job | When | Status |
 |---|---|---|
 | `com.anthony.docs-scout-daily` | daily 08:20 — official sources, alert or silence | **live** (Section 3) |
-| `com.anthony.docs-scout-weekly` | Sunday 08:40 — everything, three briefs, one ping | not built yet (Section 6) |
+| `com.anthony.docs-scout-weekly` | Sunday 08:40 — everything, three briefs, one ping | **live** (Section 6) |
 
-The daily job is installed at `~/Library/LaunchAgents/com.anthony.docs-scout-daily.plist`
-(copied from `launchd/` in this repo — that copy is the source of truth; edit it here, then
-re-copy and reload). Logs go to `~/Library/Logs/docs-scout/daily.log`. To reinstall or pick
-up a plist edit:
+Both are installed at `~/Library/LaunchAgents/com.anthony.docs-scout-{daily,weekly}.plist`,
+copied from `launchd/` in this repo — that copy is the source of truth; edit it here, then
+re-copy and reload. Logs go to `~/Library/Logs/docs-scout/{daily,weekly}.log`. To reinstall
+or pick up a plist edit:
 
 ```bash
-cp launchd/com.anthony.docs-scout-daily.plist ~/Library/LaunchAgents/
-launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.anthony.docs-scout-daily.plist
-launchctl kickstart -k gui/501/com.anthony.docs-scout-daily   # run it right now, to test
+cp launchd/com.anthony.docs-scout-weekly.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.anthony.docs-scout-weekly.plist
+launchctl kickstart -k gui/501/com.anthony.docs-scout-weekly   # run it right now, to test
 ```
 
-Every run appends one line to `~/Automation/heartbeats.jsonl` (`job: "docs-scout-daily"`),
-and the job is registered in `~/Projects/watchman/config.json` at a 30-hour expected
-interval — if a morning is missed, Watchman says so.
+Every run appends one line to `~/Automation/heartbeats.jsonl` (`job: "docs-scout-daily"` or
+`"docs-scout-weekly"`), and both jobs are registered in `~/Projects/watchman/config.json` —
+the daily at a 30-hour expected interval, the weekly at 200 hours. If a morning or a Sunday
+is missed, Watchman says so.
+
+## What the weekly job needs that the daily one does not
+
+- **`git`**, and a working push. The three briefs are committed to `digests/` and pushed on
+  every Sunday run. Only `digests` is ever staged — never `git add -A` — so nothing else in
+  the working tree can be swept into an unattended commit. `GIT_TERMINAL_PROMPT=0` is set,
+  so a credential problem fails in seconds with a readable message instead of hanging.
+- **python-docx**, for the Word copies that land in Google Drive. It is installed in the
+  python.org 3.13 framework build (`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`),
+  which is what `writer/lib/driveCopy.mjs` probes for first. There is no pandoc on this Mac
+  and none is needed — `scripts/md-to-docx.py` handles the markdown the briefs actually use.
+- **Google Drive mounted**, at `~/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/`.
+  The destination folder is `output.driveFolder` in `config/config.json`. If the mount is
+  missing the Word step is skipped with a note and the markdown still ships — the code checks
+  that the *parent* exists before creating anything, so an unmounted Drive can never turn
+  into a folder of orphaned files on the internal disk.
+
+None of the three is fatal. A failure in any of them is reported in the run's heartbeat as
+`ok:false` and the briefs still exist.
 
 ## Adding a source
 

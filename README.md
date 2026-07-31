@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–4 of 11 built (the collector, the documentation watcher, the daily writer with its two-model double-gate and same-day notifications, and the community sources — Reddit, Hacker News, GitHub issues and discussions, awesome lists). The daily job is **live**, 08:20 every morning. Weekly briefs are not built yet, so Sunday mornings are still quiet.
+- **Status:** In progress — sections 1–6 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. Still to come: the five living guides (7–8) and the content archive (9–10).
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -66,6 +66,26 @@ A pass alerts both a Mac banner and a phone push.
 ```bash
 node writer/daily.mjs --dry-run       # see today's real decision, nothing gets sent
 node writer/daily.mjs --test-alert    # fire one real, clearly labelled test push
+```
+
+## The three Sunday briefs (live)
+
+Sunday at 08:40, unattended. It fetches the weekly sources, then reads back **every run
+since last Sunday** — the ledger only hands out a fact once, so most of the week's news was
+already collected on a weekday — merges them into one numbered sheet, and writes three
+briefs from it: **AI Tools**, **Web Stack**, **AI News**.
+
+Each brief lands in three places: markdown in [`digests/`](digests/) (committed and pushed
+automatically), a Word copy in Google Drive → Docs Scout for reading on a phone, and one
+notification for all three.
+
+Every bullet had to cite a numbered line on that week's sheet; anything that cited nothing
+was deleted before it shipped. If Claude is unavailable, the brief still arrives as the raw
+list of what changed, with a line at the top saying so.
+
+```bash
+node writer/weekly.mjs --no-collect --dry-run   # rewrite the briefs from this week's saved
+                                                #   facts — no fetch, no ping, no commit
 ```
 
 ## The rule that keeps it honest

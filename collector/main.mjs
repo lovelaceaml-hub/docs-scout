@@ -26,6 +26,7 @@ import { stateStore } from "./lib/state.mjs";
 import { ledgerStore } from "./lib/ledger.mjs";
 import { churnStore } from "./lib/churn.mjs";
 import { renderFactSheet, renderFactSheetHtml } from "./lib/factsheet.mjs";
+import { saveFactsSidecar } from "./lib/factsArchive.mjs";
 import { execFile } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -290,8 +291,13 @@ export async function run(argv = []) {
   } else {
     const dir = path.join(DATA, "facts");
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${now.slice(0, 19).replace(/[:T]/g, "-")}-${args.mode}.txt`);
+    const stem = `${now.slice(0, 19).replace(/[:T]/g, "-")}-${args.mode}`;
+    const file = path.join(dir, `${stem}.txt`);
     fs.writeFileSync(file, sheet, "utf8");
+    // The structured copy the Sunday brief reads back. A hand-run collection
+    // consumes the same ledger the scheduled jobs do, so without this its facts
+    // would never reach a brief. See writer/lib/factsArchive.mjs.
+    saveFactsSidecar({ dataDir: DATA, stem, mode: args.mode, now, facts });
     process.stdout.write(`${file}\n`);
   }
 
