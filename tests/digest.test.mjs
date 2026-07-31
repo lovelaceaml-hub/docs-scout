@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BRIEFS,
+  appendSourceLinks,
   areaLabel,
   buildBriefPrompt,
   citedNumbers,
@@ -10,6 +11,7 @@ import {
   enforceCitations,
   markAlerted,
   offlineBrief,
+  staleLabelFor,
   stripCitations,
   tidyMarkdown,
   writeBrief,
@@ -172,7 +174,7 @@ test("an uncited lede is replaced instead of being trusted", async () => {
 test("something alerted mid-week reads '(alerted Tue)' in the brief", async () => {
   const runModel = async () => "The week [1].\n\n## Official — Claude Code\n- the breaking change [1]";
   const result = await writeBrief({ ...base, entries: [{ ...entry(1), alertedOn: "Tue" }], runModel });
-  assert.match(result.markdown, /- the breaking change \(alerted Tue\)/);
+  assert.match(result.markdown, /- the breaking change .*\(alerted Tue\)/);
 });
 
 test("failed sources are listed by the code, not written by the model", async () => {
@@ -241,4 +243,54 @@ test("a fallback brief never claims a write-up was checked, because there was no
   });
   assert.equal(fell.markdown.includes("checked against the fact sheet"), false);
   assert.match(fell.markdown, /copied straight off the fact sheet/);
+});
+
+test("every bullet gets a tappable source link, built from its own citation", async () => {
+  const runModel = async () => "The week [1][2].\n\n## Official — Claude Code\n- the first thing [1]\n- both at once [1][2]";
+  const result = await writeBrief({ ...base, entries: [entry(1), entry(2)], runModel });
+  assert.match(result.markdown, /- the first thing — \[code\.claude\.com\]\(https:\/\/code\.claude\.com\/1\)/);
+});
+
+test("a bullet the model already linked is left alone", () => {
+  const line = "- see [the changelog](https://code.claude.com/x) [1]";
+  assert.equal(appendSourceLinks(line, new Map([[1, "https://code.claude.com/1"]])), line);
+});
+
+test("a fact with no url simply gets no link, never a broken one", () => {
+  assert.equal(appendSourceLinks("- a thing [1]", new Map()), "- a thing [1]");
+});
+
+test("the source link and the alerted note sit together and read in order", async () => {
+  const runModel = async () => "The week [1].\n\n## Official — Claude Code\n- the breaking change [1]";
+  const result = await writeBrief({ ...base, entries: [{ ...entry(1), alertedOn: "Tue" }], runModel });
+  assert.match(result.markdown, /- the breaking change — \[code\.claude\.com\]\(https:\/\/code\.claude\.com\/1\) \(alerted Tue\)/);
+});
+
+test("a bullet about something published before this week says so", async () => {
+  const runModel = async () => "The week [1][2].\n\n## Official — Claude Code\n- an old one [1]\n- a fresh one [2]";
+  const result = await writeBrief({
+    ...base,
+    weekFrom: "2026-07-26T00:00:00.000Z",
+    entries: [entry(1, { published: "2026-06-06" }), entry(2, { published: "2026-07-29" })],
+    runModel,
+  });
+  assert.match(result.markdown, /- an old one — \[code\.claude\.com\]\(\S+\), published June 6/);
+  assert.equal(/- a fresh one[^\n]*published/.test(result.markdown), false, "an item from this week is not date-stamped");
+});
+
+test("staleLabelFor only fires for things older than the week", () => {
+  assert.equal(staleLabelFor("2026-06-06", "2026-07-26T00:00:00.000Z"), "published June 6");
+  assert.equal(staleLabelFor("2026-07-29", "2026-07-26T00:00:00.000Z"), null);
+  assert.equal(staleLabelFor(undefined, "2026-07-26T00:00:00.000Z"), null);
+  assert.equal(staleLabelFor("2026-06-06", null), null);
+});
+
+test("the prompt spells out the accuracy failures a brief must not make", () => {
+  const p = buildBriefPrompt({ brief: AI_TOOLS, entries: [entry(1)] });
+  assert.match(p, /NEVER INVERT WHO IS AFFECTED/);
+  assert.match(p, /KEEP EVERY QUALIFIER/);
+  assert.match(p, /A COMMUNITY FACT IS NOT AN OFFICIAL ONE/);
+  assert.match(p, /A TITLE-ONLY FACT IS NOT A RECOMMENDATION/);
+  assert.match(p, /DON'T PAD WITH NON-NEWS/);
+  assert.match(p, /NEVER DROP A DATED CHANGE/);
 });

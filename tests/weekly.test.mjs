@@ -274,9 +274,12 @@ test("a crash anywhere still writes exactly one heartbeat and never re-throws", 
   assert.equal(s.calls.notify.length, 0);
 });
 
-test("--dry-run writes the briefs but touches nothing outside the repo", async () => {
+test("--dry-run previews the briefs and never overwrites a delivered one", async () => {
   const dataDir = tmpDataDir();
   const digestsDir = path.join(dataDir, "digests");
+  fs.mkdirSync(digestsDir, { recursive: true });
+  const delivered = path.join(digestsDir, "2026-08-02-ai-tools.md");
+  fs.writeFileSync(delivered, "THE BRIEF ANTHONY ACTUALLY GOT", "utf8");
   seedWeek(dataDir, [fact()]);
   const s = stubs();
   await runWeekly({
@@ -289,7 +292,8 @@ test("--dry-run writes the briefs but touches nothing outside the repo", async (
     collect: noCollect,
     ...s,
   });
-  assert.ok(fs.existsSync(path.join(digestsDir, "2026-08-02-ai-tools.md")));
+  assert.equal(fs.readFileSync(delivered, "utf8"), "THE BRIEF ANTHONY ACTUALLY GOT", "a preview must never replace a brief he already received");
+  assert.ok(fs.existsSync(path.join(dataDir, "digests-preview", "2026-08-02-ai-tools.md")));
   assert.equal(s.calls.notify.length, 0);
   assert.equal(s.calls.drive.length, 0);
   assert.equal(s.calls.commit.length, 0);

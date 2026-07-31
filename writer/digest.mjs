@@ -123,15 +123,25 @@ Two sentences, no heading, no bullet: if he reads nothing else this week, this i
 ## Community worth a look
 - Only the community items genuinely worth his time. Say what the person actually found or built. If none are worth it, leave this section out entirely. [n]
 
+ACCURACY RULES — these are where briefs go wrong, so read them twice
+- NEVER DROP A DATED CHANGE. If a fact gives a date on which something is removed, stops working, breaks, is deprecated, or changes price, it gets its own bullet. No exceptions, and no judging it too unlikely to matter — a dated cutoff is the only kind of item that costs him something if he does not see it. Everything else in this brief is optional reading; these are not. If there are several, the opening sentence says how many and names the soonest.
+- NEVER INVERT WHO IS AFFECTED. If a fact says something is going away on path A and staying on path B, say exactly that, in the fact's own direction. Getting a deprecation backwards is the worst thing this brief can do: it tells him he is safe when he is not. When a fact names who keeps a thing and who loses it, quote its wording rather than paraphrasing it into "only affects…".
+- KEEP EVERY QUALIFIER. If the fact says "most noticeable on smaller builds", "for input", "stateless clients", "Pro subscribers", "initially in the US" — that qualifier goes in your bullet. Dropping it turns a narrow claim into a false general one. Do not upgrade a named thing into a superlative: "Gemini 3.1 Flash-Lite" is not "Google's cheapest model" unless the fact says so.
+- DO NOT INVENT PRECISION. No interval the fact did not give ("within a day"), no version number it did not state, no price it did not quote.
+- A COMMUNITY FACT IS NOT AN OFFICIAL ONE. Anything from the COMMUNITY FACTS list belongs under "## Community worth a look", never under an "## Official —" heading, no matter how newsworthy. If a blogger's numbers disagree with themselves, say so or leave them out.
+- A TITLE-ONLY FACT IS NOT A RECOMMENDATION. If a fact's text is just a title with no body, your bullet may not contain a single detail that is not in that title. Say what the title claims, say that the title is all there is, and let him decide. Never explain how it works and never suggest he run it — you do not know.
+
 HOUSE RULES
 - Write TO him, not about him: "you", "your budget app". Never "he", never "Anthony", never third person — the profile above describes your reader, it is not the voice to write in.
-- Whatever you lead with must also appear as a bullet in its own section. The opening two sentences are a pointer, not the only place something is reported.
+- The opening two sentences POINT at things covered below, in different words. Do not report something only in the lede, and do not repeat a bullet almost verbatim as the lede. If there is a dated deadline anywhere in this brief, it goes in the first sentence.
 - No hype words: no "game-changer", "revolutionary", "supercharge", "unlock", "leverage". If something is minor, say it is minor.
 - He is not a programmer. Explain a term the first time you use it, in half a sentence.
-- Merge duplicates: if two facts are the same announcement from two publishers, write one bullet and cite both numbers.
+- Merge duplicates: if two facts are the same announcement from two publishers, write one bullet and cite both numbers. Do not introduce the same product three times in four bullets.
+- DON'T PAD WITH NON-NEWS. If an undated item genuinely does not affect him, either leave it out or give it a short clause — never a whole bullet whose only point is that it is irrelevant. A brief where half the bullets end "this doesn't apply to you" wasted his Sunday. Cut it instead; the fact sheet keeps the record. This never applies to a dated change — see the first accuracy rule.
+- Every bullet must carry information. "…also included a long list of reliability fixes" says nothing — either name one or drop it.
 - Reddit and X items carry no score in the fact — never state or imply how popular something was.
 - A fact marked ALREADY ALERTED went to his phone during the week. Still include it, briefly — he has seen it.
-- Do not invent links. Use only the links in the facts, as normal markdown links.
+- Do not write links or dates — a later step attaches the correct source link and publication date to each bullet from the facts you cited. Just write the sentence.
 - No sign-off, no "let me know", no closing pleasantries. End after the last bullet.
 
 ${section("OFFICIAL FACTS", official)}
@@ -211,6 +221,58 @@ export function markAlerted(markdown, alertedByLine) {
       return `${line.replace(/\s+$/, "")} (alerted ${[...new Set(days)].join(", ")})`;
     })
     .join("\n");
+}
+
+/**
+ * Give every bullet a tappable way back to the source.
+ *
+ * Built from the bullet's own citations, not asked of the model: the fact it
+ * cited is the fact whose link belongs there, so this cannot attach the wrong
+ * URL to the wrong item the way a model writing links from a list can. A bullet
+ * that already carries a link of its own is left alone, and at most two are
+ * added so a merged bullet does not turn into a row of chips.
+ */
+export function appendSourceLinks(markdown, provenanceByLine, { max = 2 } = {}) {
+  if (!provenanceByLine || provenanceByLine.size === 0) return markdown;
+  return String(markdown || "")
+    .split("\n")
+    .map((line) => {
+      if (!isBullet(line) || /\]\(https?:\/\//.test(line)) return line;
+      const seen = new Set();
+      const bits = [];
+      let stale = null;
+      for (const n of citedNumbers(line)) {
+        const p = provenanceByLine.get(n);
+        if (!p) continue;
+        if (p.staleLabel && !stale) stale = p.staleLabel;
+        if (!p.url) continue;
+        const host = hostOf(p.url);
+        if (seen.has(host)) continue;
+        seen.add(host);
+        bits.push(`[${host}](${p.url})`);
+        if (bits.length >= max) break;
+      }
+      if (bits.length === 0 && !stale) return line;
+      const tail = [bits.join(" · "), stale].filter(Boolean).join(", ");
+      return `${line.replace(/\s+$/, "")} — ${tail}`;
+    })
+    .join("\n");
+}
+
+/**
+ * "published June 6" for anything that predates this week.
+ *
+ * A source's backlog reaches the fact sheet the first time we look at it, so a
+ * brief headed "this week" can carry an announcement from six weeks ago with
+ * nothing saying so. The publisher's own date is on the fact; putting it on the
+ * bullet in code is more reliable than asking the model to notice.
+ */
+export function staleLabelFor(published, weekFrom) {
+  const t = Date.parse(published);
+  const from = Date.parse(weekFrom);
+  if (!Number.isFinite(t) || !Number.isFinite(from)) return null;
+  if (t >= from) return null;
+  return `published ${new Date(t).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}`;
 }
 
 /**
@@ -415,6 +477,7 @@ export async function writeBrief({
   guideUpdates = [],
   date,
   sheetName,
+  weekFrom = null,
   config = {},
   runModel = runClaude,
   log = () => {},
@@ -456,6 +519,12 @@ export async function writeBrief({
   const lede = `The short version: ${entries.length} ${entries.length === 1 ? "thing" : "things"} changed across ${new Set(entries.map((e) => areaLabel(e.fact.area))).size} ${new Set(entries.map((e) => areaLabel(e.fact.area))).size === 1 ? "area" : "areas"} this week. The list below is everything, in the order it was found.`;
   if (!result.usedFallback) body = checkLede(body, allowed, lede).markdown;
 
+  // Links first (from the citations), then the alerted note, so a bullet reads
+  // "…what changed — code.claude.com (alerted Tue)".
+  body = appendSourceLinks(
+    body,
+    new Map(entries.map((e) => [e.n, { url: e.fact.url, staleLabel: staleLabelFor(e.fact.published, weekFrom) }])),
+  );
   body = markAlerted(body, alertedByLine);
   body = stripCitations(body);
   body = dropEmptyHeadings(tidyMarkdown(`${body}\n${guideSection(guideUpdates)}\n${failureSection(failures)}`));

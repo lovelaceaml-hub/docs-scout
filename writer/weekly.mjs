@@ -191,7 +191,12 @@ export async function runWeekly({
     // 5. Three briefs, one at a time.
     const date = longDate(now);
     const datePrefix = now.slice(0, 10);
-    fs.mkdirSync(digestsDir, { recursive: true });
+    // A dry run must never overwrite a brief that was really delivered. It once
+    // did: a --dry-run after the real Sunday run saw an empty week (the marker
+    // had already advanced) and replaced three good briefs with "nothing new
+    // this week". Previews go somewhere they cannot do that.
+    const outDir = dryRun ? path.join(dataDir, "digests-preview") : digestsDir;
+    fs.mkdirSync(outDir, { recursive: true });
     const written = [];
     for (const brief of BRIEFS) {
       const mine = entries.filter((e) => (e.fact.brief || "ai-news") === brief.id);
@@ -203,10 +208,11 @@ export async function runWeekly({
         guideUpdates: guideUpdates.filter((g) => !g.brief || g.brief === brief.id),
         date,
         sheetName: sheet.name,
+        weekFrom: since,
         config,
         log,
       });
-      const file = path.join(digestsDir, `${datePrefix}-${brief.id}.md`);
+      const file = path.join(outDir, `${datePrefix}-${brief.id}.md`);
       fs.writeFileSync(file, result.markdown, "utf8");
       written.push({ ...result, file, markdownFile: file });
       summary.briefs.push({

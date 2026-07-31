@@ -83,10 +83,17 @@ actually subscribed to the ntfy topic (see USER-MANUAL.md).
 ```bash
 cd ~/Projects/docs-scout
 node writer/weekly.mjs               # the real Sunday job
-node writer/weekly.mjs --dry-run     # write the briefs, but no Word copies, no ping,
-                                     #   no commit, and the week marker stays put
+node writer/weekly.mjs --dry-run     # preview the briefs into data/digests-preview/,
+                                     #   no Word copies, no ping, no commit, and the
+                                     #   week marker stays put
 node writer/weekly.mjs --no-collect  # skip the fetch; write from what the week already saved
 ```
+
+**`--dry-run` writes to `data/digests-preview/`, not to `digests/`.** That matters: after a
+real Sunday run the week marker has already advanced, so a dry run started afterwards sees
+an empty week — and if it wrote to `digests/` it would replace three delivered briefs with
+"nothing new this week". A brief Anthony has already received is never overwritten by a
+preview.
 
 `--no-collect` is the fast way to iterate on the briefs themselves: the weekly fetch takes
 five to six minutes, and the writing does not need it if the week's runs are already on
