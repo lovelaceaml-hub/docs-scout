@@ -24,14 +24,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as http from "./lib/http.mjs";
 import { stateStore } from "./lib/state.mjs";
 import { ledgerStore } from "./lib/ledger.mjs";
-import { renderFactSheet } from "./lib/factsheet.mjs";
+import { renderFactSheet, renderFactSheetHtml } from "./lib/factsheet.mjs";
+import { execFile } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
 const SOURCES_DIR = path.join(ROOT, "collector", "sources");
 
 function parseArgs(argv) {
-  const args = { mode: "daily", dryRun: false, only: null, reset: null, quiet: false };
+  const args = { mode: "daily", dryRun: false, only: null, reset: null, quiet: false, html: null, open: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--mode") args.mode = argv[++i];
@@ -39,7 +40,14 @@ function parseArgs(argv) {
     else if (a === "--source") args.only = argv[++i];
     else if (a === "--reset") args.reset = argv[++i];
     else if (a === "--quiet") args.quiet = true;
-    else if (a === "--help" || a === "-h") args.help = true;
+    else if (a === "--html") {
+      // `--html` alone means "somewhere sensible"; `--html <path>` names the file.
+      const next = argv[i + 1];
+      args.html = next && !next.startsWith("--") ? argv[++i] : "auto";
+    } else if (a === "--read") {
+      args.html = args.html || "auto";
+      args.open = true;
+    } else if (a === "--help" || a === "-h") args.help = true;
   }
   return args;
 }
@@ -51,6 +59,8 @@ const HELP = `docs-scout collector
   --source <id>           run one source only
   --reset <id|all>        forget what a source has already reported, then exit
   --quiet                 suppress per-source progress lines
+  --html [path]           also write a readable web-page version of the same facts
+  --read                  write that page and open it in the browser
 `;
 
 function loadConfig() {
@@ -197,6 +207,31 @@ export async function run(argv = []) {
     generatedAt: now,
     maxBodyChars: config.factsheet?.maxBodyChars ?? 4000,
   });
+
+  // The readable view is a rendering of the SAME in-memory facts, never a re-parse
+  // of the text above, so the two cannot drift and disagree.
+  if (args.html) {
+    const dir = path.join(DATA, "facts");
+    fs.mkdirSync(dir, { recursive: true });
+    const htmlPath =
+      args.html === "auto"
+        ? path.join(dir, `${now.slice(0, 19).replace(/[:T]/g, "-")}-${args.mode}.html`)
+        : path.resolve(args.html);
+    fs.writeFileSync(
+      htmlPath,
+      renderFactSheetHtml({
+        facts,
+        sources: sourceRows,
+        failures,
+        mode: args.mode,
+        generatedAt: now,
+        maxBodyChars: config.factsheet?.maxBodyChars ?? 4000,
+      }),
+      "utf8",
+    );
+    say(`  readable version: ${htmlPath}`);
+    if (args.open) execFile("/usr/bin/open", [htmlPath], () => {});
+  }
 
   if (args.dryRun) {
     process.stdout.write(sheet);

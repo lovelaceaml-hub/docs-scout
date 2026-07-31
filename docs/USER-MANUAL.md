@@ -28,6 +28,19 @@ cd ~/Projects/docs-scout && node collector/main.mjs --mode daily --dry-run
 That prints a **fact sheet** — a numbered list of everything new since the last time it
 looked, with the full text of each item, not just a headline.
 
+### The readable version
+
+Add `--read` and it opens the same thing as a proper page in your browser instead:
+
+```bash
+cd ~/Projects/docs-scout && node collector/main.mjs --mode daily --read
+```
+
+Same facts, laid out to be read — headings, clickable links, dark mode, works on a phone.
+It costs nothing extra: no AI is involved in either version, it is just the same list
+written out twice. The plain-text one stays because that is the copy the AI half is fed
+later, and feeding it a web page would cost more for no benefit.
+
 The five things it currently watches:
 
 | What | Where it looks |

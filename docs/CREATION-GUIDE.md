@@ -95,6 +95,20 @@ semver only, which also drops sibling tags that share a monorepo's release feed
 - `claude-code-changelog` throws when the page fetches fine but contains no `<Update>`
   blocks. A source that has stopped looking like itself is news, not an empty result.
 
+## The readable view
+
+`--html` / `--read` render the fact sheet as a self-contained web page. Three rules:
+
+- It is a **view, not a second artifact**. `renderFactSheetHtml()` takes the same in-memory
+  facts as `renderFactSheet()` and never re-parses the text sheet, so the two cannot drift
+  and say different things.
+- **The plain sheet stays the machine copy.** It is what the writer half is fed. Feeding a
+  model HTML would cost tokens for markup — the readable version exists for Anthony's eyes
+  only, and costs nothing because no model is involved in either.
+- **Feed content is untrusted.** Everything is HTML-escaped, and only `http:`/`https:` urls
+  become clickable — a feed cannot put a `javascript:` link on the page. No scripts, no
+  external fonts, no images: it has to still open in five years.
+
 ## One bug worth remembering
 
 The first full dry run reported 65 facts and printed 38. The cause was `process.exit(code)`

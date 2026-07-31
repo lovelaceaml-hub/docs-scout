@@ -32,7 +32,8 @@ The **collector** — the half that has no AI in it at all. It fetches, works ou
 actually new, and writes a numbered plain-text fact sheet:
 
 ```bash
-node collector/main.mjs --mode daily --dry-run
+node collector/main.mjs --mode daily --dry-run     # plain text
+node collector/main.mjs --mode daily --read        # the same thing, as a page in your browser
 ```
 
 Five official sources are live: the Vercel changelog, the Codex + ChatGPT changelog, the

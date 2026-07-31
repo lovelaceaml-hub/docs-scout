@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderFactSheet } from "../collector/lib/factsheet.mjs";
+import { renderFactSheet, renderFactSheetHtml } from "../collector/lib/factsheet.mjs";
 
 const fact = (over = {}) => ({
   source: "vercel-changelog",
@@ -78,4 +78,56 @@ test("multi-line bodies keep their structure, indented", () => {
   const sheet = renderFactSheet({ facts: [fact({ text: "# Heading\n\n- one\n- two" })] });
   assert.match(sheet, /\n {6}# Heading\n/);
   assert.match(sheet, /\n {6}- one\n {6}- two/);
+});
+
+// ---------------------------------------------------- the readable html view
+
+test("the html view shows every fact the text sheet does", () => {
+  const facts = [fact(), fact({ title: "Second" }), fact({ title: "Third" })];
+  const html = renderFactSheetHtml({ facts });
+  assert.equal((html.match(/class="fact"/g) || []).length, 3);
+  assert.match(html, /Third/);
+  assert.match(html, /<strong>3<\/strong> new items/);
+});
+
+test("the html view is self-contained — nothing loads from the network", () => {
+  const html = renderFactSheetHtml({ facts: [fact()] });
+  assert.doesNotMatch(html, /<script/i);
+  assert.doesNotMatch(html, /<link/i);
+  assert.doesNotMatch(html, /<img/i);
+  assert.doesNotMatch(html, /@import|url\(/i);
+});
+
+test("feed content cannot inject markup into the page", () => {
+  const html = renderFactSheetHtml({
+    facts: [fact({ title: `<script>alert(1)</script>`, text: `<img src=x onerror=alert(2)>` })],
+  });
+  assert.doesNotMatch(html, /<script>alert/);
+  assert.doesNotMatch(html, /<img src=x/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test("only http and https links become clickable", () => {
+  const bad = renderFactSheetHtml({ facts: [fact({ url: "javascript:alert(1)" })] });
+  assert.doesNotMatch(bad, /href="javascript:/);
+  assert.doesNotMatch(bad, /<a href=/);
+
+  const good = renderFactSheetHtml({ facts: [fact({ url: "https://vercel.com/x" })] });
+  assert.match(good, /<a href="https:\/\/vercel\.com\/x">/);
+});
+
+test("an empty html view says so rather than looking broken", () => {
+  const html = renderFactSheetHtml({ facts: [], sources: [] });
+  assert.match(html, /Nothing new since the last check/);
+});
+
+test("the html view names failed sources", () => {
+  const html = renderFactSheetHtml({
+    facts: [],
+    sources: [{ id: "supabase-changelog", status: "failed", newCount: 0, seenCount: 0 }],
+    failures: [{ id: "supabase-changelog", kind: "format", message: "200 with text/html" }],
+  });
+  assert.match(html, /Sources that failed/);
+  assert.match(html, /supabase-changelog/);
+  assert.match(html, /200 with text\/html/);
 });

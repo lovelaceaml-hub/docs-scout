@@ -23,6 +23,8 @@ node collector/main.mjs --mode daily --dry-run
 | `--source <id>` | run one source only, for testing an adapter |
 | `--reset <id>` \| `--reset all` | make a source forget everything it has reported, then stop |
 | `--quiet` | no per-source progress lines |
+| `--html [path]` | also write a readable web-page version of the same facts |
+| `--read` | write that page and open it in the browser |
 
 **`--dry-run` still remembers what it saw.** It does not save a fact sheet file and will not
 notify, but it does record the items, because the point of a dry run here is to prove the
