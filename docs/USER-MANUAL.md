@@ -89,6 +89,39 @@ And once a week, on top of that:
 | OpenAI Academy | academy.openai.com — sessions and resources |
 | Next.js Learn | nextjs.org/learn — courses and chapters |
 | Supabase on YouTube | the channel feed, with each video's full description |
+| Reddit | the week's top posts in 8 subreddits, whole post included |
+| Hacker News | 5 searches, only stories that got real attention |
+| GitHub issues | the handful of issues per repo that hundreds of people reacted to |
+| GitHub discussions | feature requests and design arguments that are actually live |
+| Awesome lists | what got **added** to two big curated lists this week |
+| openai/codex `docs/` | doc edits made in the repo before they reach the website |
+
+### About the community sources
+
+These are weekly only, and everything in them is marked **community** — meaning it is
+what other people are saying, not what Anthony's tool vendors have announced. Nothing
+from a community source can ever set off a same-day alert on your phone.
+
+They are filtered hard before you ever see them, because the raw volume is absurd: one
+Claude Code repo takes about 290 issues a day. Two things do the filtering:
+
+- **A threshold.** A Hacker News story needs 30 points or 20 comments; a GitHub issue
+  needs 20 reactions or 15 comments. Either one qualifies — a bug report everyone
+  thumbs up and a design argument forty people join are both worth knowing about.
+- **A cap** of five per subreddit, per repo, per list. The threshold keeps the quality
+  up; the cap stops one viral week turning Sunday into forty bullets.
+
+**Reddit is the exception, and honestly so.** Reddit blocks everything except its plain
+feed, and that feed does not publish a score — so instead of pretending to a number,
+the tool asks Reddit for *this week's top posts* and takes the top five. Reddit does the
+ranking. It also means a brief will never quote you a Reddit score, because there was
+never one to quote.
+
+Reddit is also the flakiest thing here: it hands out refusals at random even to a
+polite caller. Requests are spaced fifteen seconds apart and retried, and any subreddit
+that still fails is skipped with a note while the rest carry on. A subreddit that fails
+three weeks running says so and names the setting to switch it off — it never switches
+itself off, because a source going quiet on its own is how a watcher starts lying to you.
 
 ### About the documentation watcher
 

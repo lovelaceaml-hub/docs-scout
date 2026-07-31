@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–3 of 11 built (the collector, the documentation watcher, and the daily writer: triage, a two-model double-gate before any alert, and same-day notifications). The daily job is **live**, 08:20 every morning. Weekly briefs are not built yet, so Sunday mornings are still quiet.
+- **Status:** In progress — sections 1–4 of 11 built (the collector, the documentation watcher, the daily writer with its two-model double-gate and same-day notifications, and the community sources — Reddit, Hacker News, GitHub issues and discussions, awesome lists). The daily job is **live**, 08:20 every morning. Weekly briefs are not built yet, so Sunday mornings are still quiet.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it

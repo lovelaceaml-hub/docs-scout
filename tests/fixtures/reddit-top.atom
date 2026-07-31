@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <category term="ClaudeCode" label="r/ClaudeCode"/>
+  <updated>2026-07-31T18:40:52+00:00</updated>
+  <id>/r/ClaudeCode/top/.rss</id>
+  <link rel="self" href="https://www.reddit.com/r/ClaudeCode/top/.rss" type="application/atom+xml" />
+  <title>top scoring links in r/ClaudeCode</title>
+  <entry>
+    <author><name>/u/first</name></author>
+    <category term="ClaudeCode" label="r/ClaudeCode"/>
+    <content type="html">&lt;!-- SC_OFF --&gt;&lt;div class="md"&gt;&lt;p&gt;Hooks finally do what the docs say.&lt;/p&gt;&lt;/div&gt;&lt;!-- SC_ON --&gt; &lt;a href="https://www.reddit.com/user/first"&gt;/u/first&lt;/a&gt;</content>
+    <id>t3_aaaaaa</id>
+    <link href="https://www.reddit.com/r/ClaudeCode/comments/aaaaaa/hooks_finally_work/" />
+    <updated>2026-07-30T10:00:00+00:00</updated>
+    <published>2026-07-30T10:00:00+00:00</published>
+    <title>Hooks finally work</title>
+  </entry>
+  <entry>
+    <author><name>/u/second</name></author>
+    <content type="html">&lt;div class="md"&gt;&lt;p&gt;A subagent recipe that saved me an evening.&lt;/p&gt;&lt;/div&gt;</content>
+    <id>t3_bbbbbb</id>
+    <link href="https://www.reddit.com/r/ClaudeCode/comments/bbbbbb/subagent_recipe/" />
+    <updated>2026-07-29T09:00:00+00:00</updated>
+    <published>2026-07-29T09:00:00+00:00</published>
+    <title>Subagent recipe</title>
+  </entry>
+  <entry>
+    <author><name>/u/third</name></author>
+    <content type="html">&lt;div class="md"&gt;&lt;p&gt;Third post.&lt;/p&gt;&lt;/div&gt;</content>
+    <id>t3_cccccc</id>
+    <link href="https://www.reddit.com/r/ClaudeCode/comments/cccccc/third/" />
+    <updated>2026-07-28T09:00:00+00:00</updated>
+    <published>2026-07-28T09:00:00+00:00</published>
+    <title>Third post</title>
+  </entry>
+</feed>

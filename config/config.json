@@ -175,6 +175,111 @@
       "_note": "media:description carries the full video description, which is where the real content is. Section 10 downloads and transcribes from this list.",
       "maxItems": 15,
       "maxTextChars": 3000
+    },
+
+    "reddit": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "Atom only — every Reddit JSON host answers 403 (verified 2026-07-31), so there is no score or comment count to threshold on. /top/.rss?t=week makes Reddit do the ranking and maxPerSub is the cap. Requests are serial and spaced; empty 429s are normal and retried by lib/http.mjs.",
+      "spacingMs": 15000,
+      "window": "week",
+      "limit": 25,
+      "maxPerSub": 5,
+      "warnAfterFailures": 3,
+      "subs": [
+        { "name": "ClaudeAI", "area": "claude-code", "brief": "ai-tools" },
+        { "name": "ClaudeCode", "area": "claude-code", "brief": "ai-tools" },
+        { "name": "codex", "area": "codex", "brief": "ai-tools" },
+        { "name": "ChatGPTCoding", "area": "codex", "brief": "ai-tools" },
+        { "name": "OpenAI", "area": "codex", "brief": "ai-tools" },
+        { "name": "nextjs", "area": "vercel", "brief": "web-stack" },
+        { "name": "vercel", "area": "vercel", "brief": "web-stack" },
+        { "name": "Supabase", "area": "supabase", "brief": "web-stack" }
+      ]
+    },
+
+    "hn-algolia": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "The `>` in numericFilters MUST be percent-encoded — a raw one is HTTP 400. Thresholds are applied in code, not in the query, because a story's score keeps climbing after we first see it. Measured 2026-07-31: about ten items a week clear these numbers across all five phrases.",
+      "windowDays": 8,
+      "hitsPerPage": 100,
+      "maxPerQuery": 5,
+      "thresholds": { "minScore": 30, "minComments": 20 },
+      "queries": [
+        { "phrase": "claude code", "area": "claude-code", "brief": "ai-tools" },
+        { "phrase": "codex", "area": "codex", "brief": "ai-tools" },
+        { "phrase": "next.js", "area": "vercel", "brief": "web-stack" },
+        { "phrase": "vercel", "area": "vercel", "brief": "web-stack" },
+        { "phrase": "supabase", "area": "supabase", "brief": "web-stack" }
+      ]
+    },
+
+    "github-issues": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "Thresholds go IN the query — claude-code alone takes ~290 issues a day and 14,000 are open, so a local filter would mean fetching the firehose. GitHub search has no OR between qualifiers, so each threshold is its own search and the results are merged on issue number.",
+      "windowDays": 8,
+      "perPage": 30,
+      "maxPerRepo": 5,
+      "maxBodyChars": 2000,
+      "thresholds": { "minReactions": 20, "minComments": 15 },
+      "repos": [
+        { "repo": "anthropics/claude-code", "area": "claude-code", "brief": "ai-tools" },
+        { "repo": "openai/codex", "area": "codex", "brief": "ai-tools" },
+        { "repo": "vercel/next.js", "area": "vercel", "brief": "web-stack" },
+        { "repo": "supabase/supabase", "area": "supabase", "brief": "web-stack" }
+      ]
+    },
+
+    "github-discussions": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "Listed, never searched. GraphQL search(type: DISCUSSION) silently returns zero when given created:/comments: qualifiers (verified 2026-07-31), so the date window and the thresholds are applied in code. anthropics/claude-code has Discussions switched off and is listed anyway, so the day it turns them on we are already watching.",
+      "windowDays": 8,
+      "listSize": 40,
+      "maxPerRepo": 5,
+      "maxBodyChars": 2000,
+      "thresholds": { "minUpvotes": 10, "minComments": 10 },
+      "repos": [
+        { "repo": "openai/codex", "area": "codex", "brief": "ai-tools" },
+        { "repo": "anthropics/claude-code", "area": "claude-code", "brief": "ai-tools" },
+        { "repo": "vercel/next.js", "area": "vercel", "brief": "web-stack" },
+        { "repo": "supabase/supabase", "area": "supabase", "brief": "web-stack" }
+      ]
+    },
+
+    "awesome-lists": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "Watches what gets ADDED to curated lists. The README sha gates the work, entries are compared by short hashes of their URLs, and the first look is silent so day one does not announce 500 tools.",
+      "maxPerList": 5,
+      "lists": [
+        {
+          "repo": "hesreallyhim/awesome-claude-code",
+          "label": "awesome-claude-code",
+          "area": "claude-code",
+          "brief": "ai-tools"
+        },
+        {
+          "repo": "composio-community/awesome-codex-skills",
+          "label": "awesome-codex-skills",
+          "area": "codex",
+          "brief": "ai-tools"
+        }
+      ]
+    },
+
+    "codex-docs-dir": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "The docs/ folder in the openai/codex repo — 15 markdown files that are edited in the repo well before anything reaches developers.openai.com. Watched by git blob sha, so an unchanged folder costs one call. First look is silent; Section 9 pulls the corpus itself.",
+      "repo": "openai/codex",
+      "path": "docs",
+      "area": "codex",
+      "brief": "ai-tools",
+      "maxFilesPerRun": 8,
+      "maxBodyChars": 6000
     }
   }
 }

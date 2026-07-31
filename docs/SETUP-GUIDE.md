@@ -9,6 +9,19 @@ already pays for. `writer/lib/cliPaths.mjs` probes `~/.local/bin` first (where a
 live), then the usual system locations — the same probe order as the-room's
 `orchestrator/lib/cli-paths.js`, because launchd starts jobs with a near-empty PATH.
 
+The weekly run also needs the **`gh` CLI, logged in** — the GitHub community sources
+(issues, discussions, awesome lists, the `openai/codex` docs folder) go through it rather
+than through raw HTTPS. That way no token is ever stored, read or logged by this repo:
+`gh` holds it in the macOS keyring. It also raises GitHub's rate limit from 60 requests an
+hour to 5,000, which is the difference between working and not.
+
+```bash
+gh auth status
+```
+
+If that says logged out, run `gh auth login`. Without it the four GitHub sources fail
+loudly on the Sunday run and every other source carries on as normal.
+
 There are **no npm packages** to install — no `npm install` step, no `node_modules`. That is
 deliberate: this job runs unattended for years, and a dependency tree is a thing that rots.
 Everything uses Node's own `fetch`, and the fact sheet, feed parsing and HTML handling are
@@ -39,7 +52,7 @@ second run is silent. Use `--reset` when you want to genuinely start over.
 
 | Path | What |
 |---|---|
-| `config/config.json` | which sources run, and their settings. **No secrets, ever.** |
+| `config/config.json` | which sources run, and their settings — including every traction threshold and cap, so tuning the community sources never means editing code. **No secrets, ever.** |
 | `data/state/` | ETags and page hashes — how a source knows nothing changed |
 | `data/ledger/` | what has already been reported — how the second run stays silent |
 | `data/state/churn.json` | docs pages that change on every poll, and are muted for a fortnight |

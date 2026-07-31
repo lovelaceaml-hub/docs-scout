@@ -56,6 +56,11 @@ ctx = {
     observe(key, changed),  // -> { muted, justMuted, streak }
     mutedKeys(),
   },
+  gh,            // OPTIONAL, AND ONLY EVER SET BY THE TEST SUITE.
+                 // { ghApi, ghGraphQL } standing in for ../lib/gh.mjs. A source
+                 // that talks to GitHub reads `ctx.gh?.ghApi || ghApi` so the
+                 // whole adapter can be exercised with no gh, no token and no
+                 // network. The runner never supplies it.
 }
 ```
 
@@ -78,3 +83,9 @@ unchanged poll clears the streak. Shared file, namespaced by source id.
    `.md` twin, read `content:encoded` — a brief written from titles is worthless.
 5. **State is yours, and it is small.** ETags, hashes, cursors. Never content, never secrets.
 6. **Ordering:** newest first, if the source makes that knowable.
+7. **Community sources filter before they return.** A source with a `tier` of
+   `community` must apply its thresholds and its cap inside `collect()` — see
+   `../lib/traction.mjs`. Rule 3 forbids deduping against our own memory; it does
+   not forbid dropping what the world itself has ignored. A subreddit or an issue
+   tracker will happily offer thousands of items and the fact sheet is not the
+   place to discover that.
