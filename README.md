@@ -36,16 +36,21 @@ node collector/main.mjs --mode daily --dry-run     # plain text
 node collector/main.mjs --mode daily --read        # the same thing, as a page in your browser
 ```
 
-Eleven official sources are live.
+Twenty-one sources are live, covering all three briefs.
 
 **Every day** — the Vercel changelog, the Codex + ChatGPT changelog, the Claude Code
-changelog, GitHub releases for Claude Code and Codex (stable releases only, never an
+changelog, GitHub releases for Claude Code, Codex and Ollama (stable releases only, never an
 alpha), the Supabase changelog with each entry's full text followed up, and the
 documentation itself: 1,180 pages across Claude Code, Codex, Supabase and Vercel, reported
-by which section of which page changed.
+by which section of which page changed. Plus the AI world: Anthropic's news, engineering and
+release-note pages, OpenAI news, the Google and Gemini blogs, the Firebase blog and release
+notes, Midjourney, Stability, Black Forest Labs and LM Studio.
 
 **Once a week** — Anthropic Academy, Vercel Academy, OpenAI Academy, Next.js Learn and the
-Supabase YouTube channel, watching for courses and sessions that were not there before.
+Supabase YouTube channel, watching for courses and sessions that were not there before; the
+community sweep (Reddit, Hacker News, GitHub issues and discussions, curated lists); and for
+the AI world, DeepMind, Simon Willison, Ars Technica, 9to5Mac filtered to AI, llama.cpp, and
+Tibo's X timeline read through a public mirror.
 
 Run it twice in a row and the second run reports nothing. That is the whole design goal.
 

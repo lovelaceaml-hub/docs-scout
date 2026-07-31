@@ -83,7 +83,15 @@ unchanged poll clears the streak. Shared file, namespaced by source id.
    `.md` twin, read `content:encoded` — a brief written from titles is worthless.
 5. **State is yours, and it is small.** ETags, hashes, cursors. Never content, never secrets.
 6. **Ordering:** newest first, if the source makes that knowable.
-7. **Community sources filter before they return.** A source with a `tier` of
+7. **A source that holds a LIST honours the list's own settings.** Several sources
+   watch many targets — `ai-news-feeds` a dozen feeds, `release-notes` three pages,
+   `reddit` its subs, `github-releases` its repos. Each entry may carry
+   `enabled: false`, its own `modes`, and its own cap, and the adapter must respect
+   all three before fetching anything. Otherwise the only way to poll one publisher
+   weekly and another daily is to split the file, and thirteen near-identical files
+   is thirteen places to fix the next bug. One entry failing is a note; every entry
+   failing is what throws.
+8. **Community sources filter before they return.** A source with a `tier` of
    `community` must apply its thresholds and its cap inside `collect()` — see
    `../lib/traction.mjs`. Rule 3 forbids deduping against our own memory; it does
    not forbid dropping what the world itself has ignored. A subreddit or an issue

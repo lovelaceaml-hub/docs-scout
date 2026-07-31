@@ -71,6 +71,21 @@
           "area": "codex",
           "brief": "ai-tools",
           "tagPattern": "^v?\\d+\\.\\d+\\.\\d+$"
+        },
+        {
+          "repo": "ollama/ollama",
+          "area": "local-ai",
+          "brief": "ai-news",
+          "tagPattern": "^v?\\d+\\.\\d+\\.\\d+$",
+          "maxItems": 3
+        },
+        {
+          "repo": "ggml-org/llama.cpp",
+          "area": "local-ai",
+          "brief": "ai-news",
+          "modes": ["weekly"],
+          "maxItems": 1,
+          "_note": "About TEN build releases a day (b10206-b10211 in one afternoon, verified 2026-07-31). Weekly and capped at one: the newest build number is the whole message. ggml-org is the canonical org; ggerganov/llama.cpp redirects here."
         }
       ],
       "_note": "tagPattern keeps stable semver only. The prerelease filter (-alpha/-rc/-beta/-pre/-dev) runs first and is unconditional, so a repo with no tagPattern still never reports a prerelease."
@@ -194,14 +209,16 @@
         { "name": "OpenAI", "area": "codex", "brief": "ai-tools" },
         { "name": "nextjs", "area": "vercel", "brief": "web-stack" },
         { "name": "vercel", "area": "vercel", "brief": "web-stack" },
-        { "name": "Supabase", "area": "supabase", "brief": "web-stack" }
+        { "name": "Supabase", "area": "supabase", "brief": "web-stack" },
+        { "name": "LocalLLaMA", "area": "local-ai", "brief": "ai-news", "maxPerSub": 3 },
+        { "name": "macapps", "area": "mac-ai", "brief": "ai-news", "maxPerSub": 3 }
       ]
     },
 
     "hn-algolia": {
       "enabled": true,
       "modes": ["weekly"],
-      "_note": "The `>` in numericFilters MUST be percent-encoded — a raw one is HTTP 400. Thresholds are applied in code, not in the query, because a story's score keeps climbing after we first see it. Measured 2026-07-31: about ten items a week clear these numbers across all five phrases.",
+      "_note": "The dev-tool phrases use the 30/20 defaults. The AI-news big names (anthropic, openai, chatgpt, gemini) use 100/80 because those words attract lawsuit and policy threads all week and Anthony asked for what makes him better at using AI, not for the drama; the rare phrases (ollama, llama.cpp, midjourney) turn thresholds OFF and let the cap do the filtering. The `>` in numericFilters MUST be percent-encoded — a raw one is HTTP 400. Thresholds are applied in code, not in the query, because a story's score keeps climbing after we first see it. Measured 2026-07-31: about ten items a week clear these numbers across all five phrases.",
       "windowDays": 8,
       "hitsPerPage": 100,
       "maxPerQuery": 5,
@@ -211,7 +228,15 @@
         { "phrase": "codex", "area": "codex", "brief": "ai-tools" },
         { "phrase": "next.js", "area": "vercel", "brief": "web-stack" },
         { "phrase": "vercel", "area": "vercel", "brief": "web-stack" },
-        { "phrase": "supabase", "area": "supabase", "brief": "web-stack" }
+        { "phrase": "supabase", "area": "supabase", "brief": "web-stack" },
+
+        { "phrase": "anthropic", "area": "anthropic", "brief": "ai-news", "thresholds": { "minScore": 100, "minComments": 80 }, "maxPerQuery": 3 },
+        { "phrase": "openai", "area": "openai", "brief": "ai-news", "thresholds": { "minScore": 100, "minComments": 80 }, "maxPerQuery": 3 },
+        { "phrase": "chatgpt", "area": "openai", "brief": "ai-news", "thresholds": { "minScore": 100, "minComments": 80 }, "maxPerQuery": 3 },
+        { "phrase": "gemini", "area": "gemini", "brief": "ai-news", "thresholds": { "minScore": 100, "minComments": 80 }, "maxPerQuery": 3 },
+        { "phrase": "ollama", "area": "local-ai", "brief": "ai-news", "thresholds": { "minScore": null, "minComments": null }, "maxPerQuery": 2 },
+        { "phrase": "llama.cpp", "area": "local-ai", "brief": "ai-news", "thresholds": { "minScore": null, "minComments": null }, "maxPerQuery": 2 },
+        { "phrase": "midjourney", "area": "image-ai", "brief": "ai-news", "thresholds": { "minScore": null, "minComments": null }, "maxPerQuery": 2 }
       ]
     },
 
@@ -266,6 +291,23 @@
           "label": "awesome-codex-skills",
           "area": "codex",
           "brief": "ai-tools"
+        },
+        {
+          "repo": "jaywcjlove/awesome-mac",
+          "label": "awesome-mac",
+          "area": "mac-ai",
+          "brief": "ai-news",
+          "maxPerList": 3,
+          "minDaysBetween": 28,
+          "_note": "109K stars and edited most days. Checked monthly on purpose — a weekly diff of this list is a stream of Mac utilities, not news."
+        },
+        {
+          "repo": "rafska/awesome-local-llm",
+          "label": "awesome-local-llm",
+          "area": "local-ai",
+          "brief": "ai-news",
+          "maxPerList": 3,
+          "minDaysBetween": 28
         }
       ]
     },
@@ -280,6 +322,240 @@
       "brief": "ai-tools",
       "maxFilesPerRun": 8,
       "maxBodyChars": 6000
+    },
+
+    "release-notes": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "_note": "Long pages whose headings are dates. First look is silent; an entry edited after we reported it comes back marked (revised). windowDays stops a page reshuffle from re-announcing last spring.",
+      "windowDays": 45,
+      "maxPerPage": 6,
+      "maxChars": 3000,
+      "pages": [
+        {
+          "id": "claude-api",
+          "label": "Claude Platform release notes",
+          "url": "https://docs.claude.com/en/release-notes/api.md",
+          "format": "markdown",
+          "area": "anthropic",
+          "_note": "308-redirects to platform.claude.com/docs/en/release-notes/overview.md (2026-07-31). The redirect is followed, not hard-coded, and a change of target is reported."
+        },
+        {
+          "id": "claude-app",
+          "label": "Claude apps release notes",
+          "url": "https://support.claude.com/en/articles/12138966-release-notes",
+          "format": "html",
+          "area": "anthropic",
+          "_note": "The only working source for Claude app (desktop/mobile/web) news. docs.claude.com/en/release-notes/claude-apps.md answers 200 with HTML and redirects here."
+        },
+        {
+          "id": "firebase-releases",
+          "label": "Firebase release notes",
+          "url": "https://firebase.google.com/support/releases",
+          "format": "html",
+          "area": "firebase",
+          "_note": "1.5MB, server-rendered, h2 dated headings. The only written record of Firebase SDK releases — it matters for the church apps."
+        }
+      ]
+    },
+
+    "x-timeline": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "x.com itself serves a JavaScript shell with no post text, for every user agent — so this reads a Nitter mirror. Anthony supplied xcancel (2026-07-31). Nitter instances break and vanish; mirrors are tried in order, a handle that fails is a note, and markup that yields no posts is reported as a failure rather than recorded as a quiet week. The /rss path is NOT used: it answers 200 with 'RSS reader not yet whitelisted!'.",
+      "mirrors": ["https://xcancel.com", "https://nitter.poast.org"],
+      "windowDays": 8,
+      "maxPerHandle": 3,
+      "maxChars": 1500,
+      "thresholds": { "minScore": 500, "minComments": 200 },
+      "handles": [
+        {
+          "handle": "thsottiaux",
+          "label": "Tibo (Codex, OpenAI)",
+          "who": "Thibault Sottiaux, who runs Codex at OpenAI",
+          "area": "codex",
+          "brief": "ai-tools"
+        }
+      ]
+    },
+
+    "ai-news-pages": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "_note": "Publishers with no feed of any kind. The listing page's links are diffed, and a new one is fetched and read in full. First look is silent.",
+      "maxTextChars": 6000,
+      "sites": [
+        {
+          "id": "anthropic-news",
+          "label": "Anthropic",
+          "url": "https://www.anthropic.com/news",
+          "include": "^https://www\\.anthropic\\.com/news/[a-z0-9-]+$",
+          "area": "anthropic",
+          "maxPerRun": 4,
+          "categories": ["Announcements", "Product", "Policy", "Societal Impacts", "Frontier Red Team", "Interpretability", "Alignment"],
+          "_note": "Anthropic publishes no RSS anywhere. The cards render date+category+title with no separators, which is where published dates come from."
+        },
+        {
+          "id": "anthropic-engineering",
+          "label": "Anthropic engineering",
+          "url": "https://www.anthropic.com/engineering",
+          "include": "^https://www\\.anthropic\\.com/engineering/[a-z0-9-]+$",
+          "area": "anthropic",
+          "maxPerRun": 3,
+          "categories": ["Featured"],
+          "_note": "Where the Claude Code posts land (auto mode, harness design, postmortems) — the highest-value Anthropic surface for how Anthony actually works."
+        },
+        {
+          "id": "bfl-blog",
+          "label": "Black Forest Labs",
+          "url": "https://bfl.ai/blog",
+          "include": "^https://bfl\\.ai/blog/[a-z0-9-]+$",
+          "area": "image-ai",
+          "maxPerRun": 3,
+          "categories": ["Research", "Models", "News", "Products", "Customer stories"]
+        }
+      ]
+    },
+
+    "ai-news-feeds": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "_note": "Brief C's feed half. Official publishers run daily so a flagship launch can raise a same-day alert; the commentary feeds are weekly because they are the only ones with the volume to swamp a brief. maxItems is the knob to turn after two live Sundays — the target is about 25 AI-news facts a week across the whole of Brief C.",
+      "maxTextChars": 6000,
+      "minBodyChars": 400,
+      "feeds": [
+        {
+          "id": "midjourney",
+          "label": "Midjourney updates",
+          "url": "https://updates.midjourney.com/rss/",
+          "area": "image-ai",
+          "modes": ["daily", "weekly"],
+          "maxItems": 5,
+          "follow": false,
+          "_note": "A Ghost blog with full content:encoded bodies. The Zendesk-hosted Midjourney domains are 403; this one is open."
+        },
+        {
+          "id": "openai-news",
+          "label": "OpenAI news",
+          "url": "https://openai.com/news/rss.xml",
+          "area": "openai",
+          "modes": ["daily", "weekly"],
+          "maxItems": 5,
+          "follow": false,
+          "textNote": "Full text unavailable: openai.com article pages answer HTTP 403 to every non-browser client (verified 2026-07-31, a browser user agent included). This is the headline and the feed's own blurb — open the link to read the rest.",
+          "_note": "1,100 items, newest first, ~140-character descriptions and no content:encoded. Following the link is impossible, so the fact says so instead of pretending. Also covers Sora and image models."
+        },
+        {
+          "id": "gemini-blog",
+          "label": "Google — the Gemini blog",
+          "url": "https://blog.google/products/gemini/rss/",
+          "area": "gemini",
+          "modes": ["daily", "weekly"],
+          "maxItems": 4,
+          "dedupeGroup": "blog.google",
+          "follow": true
+        },
+        {
+          "id": "google-ai-blog",
+          "label": "Google — AI technology blog",
+          "url": "https://blog.google/technology/ai/rss/",
+          "area": "gemini",
+          "modes": ["daily", "weekly"],
+          "maxItems": 4,
+          "dedupeGroup": "blog.google",
+          "follow": true
+        },
+        {
+          "id": "deepmind",
+          "label": "Google DeepMind",
+          "url": "https://deepmind.google/blog/rss.xml",
+          "area": "gemini",
+          "modes": ["weekly"],
+          "maxItems": 2,
+          "_note": "Weekly on purpose: DeepMind publishes research, and a flagship Gemini launch always appears on blog.google as well, which is polled daily and can raise an alert.",
+          "follow": true
+        },
+        {
+          "id": "firebase-blog",
+          "label": "Firebase blog",
+          "url": "https://firebase.blog/rss.xml",
+          "area": "firebase",
+          "modes": ["daily", "weekly"],
+          "maxItems": 3,
+          "follow": true,
+          "_note": "The feed carries a title, a link and a date and NOTHING else — no description element at all. Following the link is the only way this source says anything."
+        },
+        {
+          "id": "stability",
+          "label": "Stability AI",
+          "url": "https://stability.ai/news-updates?format=rss",
+          "area": "image-ai",
+          "modes": ["daily", "weekly"],
+          "maxItems": 3,
+          "follow": false,
+          "_note": "The query-string form is the real feed. stability.ai/news/rss.xml answers 200 with HTML — a trap the content-type assert catches."
+        },
+        {
+          "id": "lmstudio",
+          "label": "LM Studio",
+          "url": "https://lmstudio.ai/rss.xml",
+          "area": "local-ai",
+          "modes": ["daily", "weekly"],
+          "maxItems": 4,
+          "follow": true,
+          "_note": "The ROOT rss.xml. lmstudio.ai/feed.xml answers 200 with HTML."
+        },
+        {
+          "id": "simonwillison",
+          "label": "Simon Willison",
+          "url": "https://simonwillison.net/atom/everything/",
+          "area": "commentary",
+          "tier": "community",
+          "modes": ["weekly"],
+          "maxItems": 4,
+          "follow": false,
+          "_note": "The highest-signal single writer on this list, and prolific — several posts a day, full text in the feed. Weekly with a small cap is what keeps him from being half the brief."
+        },
+        {
+          "id": "arstechnica-ai",
+          "label": "Ars Technica — AI",
+          "url": "https://arstechnica.com/ai/feed/",
+          "area": "commentary",
+          "tier": "community",
+          "modes": ["weekly"],
+          "maxItems": 4,
+          "follow": false
+        },
+        {
+          "id": "9to5mac",
+          "label": "9to5Mac",
+          "url": "https://9to5mac.com/feed/",
+          "area": "mac-ai",
+          "tier": "community",
+          "modes": ["weekly"],
+          "maxItems": 2,
+          "follow": true,
+          "keywords": [
+            "AI",
+            "A.I.",
+            "Apple Intelligence",
+            "Siri",
+            "ChatGPT",
+            "OpenAI",
+            "Claude",
+            "Anthropic",
+            "Gemini",
+            "LLM",
+            "chatbot",
+            "machine learning",
+            "MCP",
+            "Ollama",
+            "local model",
+            "on-device model"
+          ],
+          "_note": "100 posts in the feed, mostly about hardware. The keyword list is a word-boundary match on the title and the blurb; widen it in config if something obvious slips past."
+        }
+      ]
     }
   }
 }

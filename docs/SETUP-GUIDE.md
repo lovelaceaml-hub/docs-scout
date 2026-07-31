@@ -113,7 +113,24 @@ node collector/main.mjs --mode daily --source my-new-source --dry-run
 ```
 
 A source with a config entry but no file is reported as a failure rather than skipped, so a
-typo cannot quietly turn a source off.
+typo cannot quietly turn a source off. A test asserts both directions — every config entry
+has a file, every file has an entry.
+
+**Some sources hold a list rather than a single target.** `ai-news-feeds` holds a dozen
+feeds, `ai-news-pages` three listing pages, `release-notes` three dated pages, `reddit` its
+subreddits, `hn-algolia` its search phrases. Adding one of those is a config edit and no new
+file. Each entry can carry its own `modes`, its own cap, and `enabled: false` to switch just
+that one off — the surrounding source keeps working.
+
+**Turning the AI-news volume down.** Every dial is in config, none of it is code:
+
+| What reads long | The dial |
+|---|---|
+| Too many items from one publisher | `sources.ai-news-feeds.feeds[].maxItems` |
+| A publisher you stop caring about | that feed's `enabled: false` |
+| Hacker News noise | `sources.hn-algolia.queries[].thresholds` (`minScore` / `minComments`) |
+| A subreddit that is mostly memes | `sources.reddit.subs[].maxPerSub`, or `enabled: false` |
+| A daily publisher you would rather see on Sunday | move it to `"modes": ["weekly"]` |
 
 ## Running the tests
 

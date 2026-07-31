@@ -17,6 +17,13 @@
  *      monorepo's release feed.
  *
  * One repo failing does not fail the source. All of them failing does.
+ *
+ * PER-REPO `modes` AND `maxItems` EXIST FOR ggml-org/llama.cpp. It publishes a
+ * build release roughly ten times a DAY (b10206…b10211 all landed on one
+ * afternoon), so on this source's default settings it would file seventy items a
+ * week into the AI-news brief on its own. Configured weekly with a cap of one,
+ * it reports the newest build once a week — which is the only thing anyone
+ * needed from it: what version to pull, and that the project is alive.
  */
 import { parseFeed } from "../lib/feeds.mjs";
 
@@ -40,8 +47,15 @@ function tagOf(item) {
 }
 
 export async function collect(ctx) {
-  const repos = ctx.cfg.repos || [];
-  if (repos.length === 0) throw new Error("github-releases has no `repos` configured");
+  const configured = ctx.cfg.repos || [];
+  if (configured.length === 0) throw new Error("github-releases has no `repos` configured");
+
+  const repos = configured.filter(
+    (r) => r.enabled !== false && (r.modes || ctx.cfg.modes || ["daily", "weekly"]).includes(ctx.mode),
+  );
+  if (repos.length === 0) {
+    return { items: [], seenCount: 0, notes: [`no repo is configured for the ${ctx.mode} run`] };
+  }
 
   ctx.state.repos = ctx.state.repos || {};
   const items = [];
@@ -76,13 +90,19 @@ export async function collect(ctx) {
     seenCount += parsed.items.length;
 
     const tagPattern = entry.tagPattern ? new RegExp(entry.tagPattern) : null;
-    const max = ctx.cfg.maxItems ?? 10;
+    const max = entry.maxItems ?? ctx.cfg.maxItems ?? 10;
     let kept = 0;
+    let overCap = 0;
 
     for (const item of parsed.items) {
-      if (kept >= max) break;
       const tag = tagOf(item);
       if (!tag) continue;
+      if (kept >= max) {
+        // Counted, not silently dropped — a repo that is over its cap every
+        // single run is telling you the cap is wrong.
+        overCap += 1;
+        continue;
+      }
 
       if (isPrerelease(tag)) {
         filtered += 1;
@@ -105,6 +125,8 @@ export async function collect(ctx) {
         brief: entry.brief || brief,
       });
     }
+
+    if (overCap > 0) notes.push(`${repo}: kept the newest ${kept}, ${overCap} more in the feed`);
   }
 
   if (failures.length === repos.length) {

@@ -110,6 +110,19 @@ export async function collect(ctx) {
     const file = list.file || "README.md";
     const listState = (ctx.state.lists[repo] = ctx.state.lists[repo] || {});
 
+    // Some lists are checked monthly rather than weekly. awesome-mac is 109,000
+    // stars and is edited most days; a weekly diff of it is a stream of Mac
+    // utilities, not news. The plan asks for monthly diffs on exactly these two.
+    const everyDays = list.minDaysBetween ?? 0;
+    if (everyDays > 0 && listState.lastChecked) {
+      const daysSince = (Date.parse(ctx.now) - Date.parse(listState.lastChecked)) / 86400000;
+      if (Number.isFinite(daysSince) && daysSince < everyDays) {
+        notes.push(`${repo}: checked ${Math.floor(daysSince)} days ago, next check after ${everyDays}`);
+        continue;
+      }
+    }
+    listState.lastChecked = ctx.now;
+
     let meta;
     try {
       meta = await api(`repos/${repo}/contents/${file}`, { timeoutMs: ctx.cfg.timeoutMs ?? 60000 });
@@ -160,7 +173,7 @@ export async function collect(ctx) {
       continue;
     }
 
-    const { kept, dropped } = capPerGroup(fresh, () => repo, cap);
+    const { kept, dropped } = capPerGroup(fresh, () => repo, list.maxPerList ?? cap);
     if (dropped > 0) notes.push(`${repo}: ${fresh.length} new entries, showing the first ${kept.length}`);
 
     for (const [, e] of kept) {

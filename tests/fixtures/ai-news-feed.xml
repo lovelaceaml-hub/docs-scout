@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <title>Example AI blog</title>
+  <item>
+    <title>Version 9 is out</title>
+    <link>https://example.test/blog/version-9</link>
+    <pubDate>Thu, 30 Jul 2026 10:00:00 GMT</pubDate>
+    <description>A short blurb.</description>
+    <content:encoded><![CDATA[<p>Version 9 raises the context window and changes the default model. This paragraph is deliberately long enough to count as a real body — comfortably past the four hundred character floor that decides whether an item is thin — so nothing here should be tempted to spend a second request following the link for text the feed has already handed over in full. Publishers who ship content:encoded like this are the easy half of the source list, and this fixture is what proves we leave them alone.</p>]]></content:encoded>
+  </item>
+  <item>
+    <title>Apple Intelligence gets a new trick</title>
+    <link>https://example.test/blog/apple-intelligence</link>
+    <pubDate>Wed, 29 Jul 2026 10:00:00 GMT</pubDate>
+    <description>Thin.</description>
+  </item>
+  <item>
+    <title>New iPhone case colours</title>
+    <link>https://example.test/blog/cases</link>
+    <pubDate>Tue, 28 Jul 2026 10:00:00 GMT</pubDate>
+    <description>Nothing to do with models.</description>
+  </item>
+</channel>
+</rss>

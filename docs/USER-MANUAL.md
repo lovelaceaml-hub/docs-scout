@@ -16,10 +16,14 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Sections 1–3 of 11. The **collector** works, and the **daily job is now live** —
+Sections 1–5 of 11. The **collector** works, and the **daily job is now live** —
 `com.anthony.docs-scout-daily` runs every morning at 08:20 on its own. Weekly briefs
 (Section 6) are not built yet, so Sunday morning is still quiet; what runs today is the
 same-day alert.
+
+As of Section 5 the watcher covers the **wider AI world** as well as your build stack:
+Anthropic, OpenAI/ChatGPT, Google Gemini, Firebase, the image generators, the local/free
+model tools, and the two writers worth reading. See "About the AI news sources" below.
 
 **Every day, silently:** it fetches the official sources, has Claude triage what's new, and
 — on a normal day — does nothing at all. No "all quiet" ping. Silence is the healthy,
@@ -122,6 +126,42 @@ polite caller. Requests are spaced fifteen seconds apart and retried, and any su
 that still fails is skipped with a note while the rest carry on. A subreddit that fails
 three weeks running says so and names the setting to switch it off — it never switches
 itself off, because a source going quiet on its own is how a watcher starts lying to you.
+
+### About the AI news sources
+
+This is the third brief — the wider AI world, not your build stack. Twenty-odd publishers,
+grouped by how they let themselves be read:
+
+- **Feeds** — Midjourney, OpenAI news, the two Google blogs, DeepMind, the Firebase blog,
+  Stability, LM Studio, and for commentary Simon Willison, Ars Technica's AI section and
+  9to5Mac. Most of these publish a headline and two sentences, so the tool goes and reads
+  the article itself rather than summarising a headline.
+- **Release-note pages** — the Claude Platform notes, the Claude apps notes (desktop,
+  mobile, web) and Firebase's release page. These are one long page each, so they are split
+  at their dated headings and every date becomes its own item. If a publisher later *edits*
+  an entry you already saw, it comes back marked **(revised)** — that edit is usually the
+  correction that matters.
+- **Publishers with no feed at all** — Anthropic's news and engineering pages and Black
+  Forest Labs. Anthropic publishes no RSS anywhere, so the tool watches the list of links
+  and reads any post that appears.
+- **Local and free models** — Ollama and llama.cpp releases, LM Studio, r/LocalLLaMA. This
+  feeds the local-free-ai guide in Section 8.
+- **Tibo from OpenAI Codex** — his X timeline, read through a public mirror, top three posts
+  a week by engagement. He announces things there before they reach any changelog; his post
+  about Codex usage limits being reset is exactly the sort of thing this catches.
+
+**Three things worth knowing.** OpenAI's article pages refuse every non-browser reader, so
+its items carry the headline and the feed's own blurb and say so plainly rather than
+pretending. 9to5Mac is filtered to AI-related posts by keyword, because it publishes about a
+hundred posts a week mostly about hardware. And llama.cpp ships roughly ten builds a *day*,
+so it is checked weekly and reports only the newest build number.
+
+**How much this adds up to.** Around 60–70 items a week reach the fact sheet. That is more
+than the plan first guessed, because the plan guessed before anyone measured how often these
+publishers actually post. It is not what you read: the fact sheet is the raw material, and
+Claude's triage pass drops the irrelevant ones before a brief is written. If Sunday still
+reads long after a couple of live weeks, every dial is in `config/config.json` — the
+`maxItems` on each feed and the `thresholds` on Hacker News — and none of it needs code.
 
 ### About the documentation watcher
 

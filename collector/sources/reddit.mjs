@@ -107,7 +107,9 @@ export async function collect(ctx) {
     seenCount += items.length;
 
     // Reddit ranked these; keep that order and let the cap do the filtering.
-    const { kept, dropped } = capPerGroup(items, () => name, maxPerSub);
+    // A sub can carry its own cap — r/LocalLLaMA is busier and less on-topic
+    // than r/ClaudeCode, and that is a config decision, not a code one.
+    const { kept, dropped } = capPerGroup(items, () => name, sub.maxPerSub ?? maxPerSub);
     if (dropped > 0) notes.push(`r/${name}: kept the top ${kept.length} of ${items.length}`);
 
     for (const item of kept) {

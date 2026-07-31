@@ -96,8 +96,12 @@ export async function collect(ctx) {
       .filter(({ metrics }) => passesTraction(metrics, thresholds))
       .sort((a, b) => b.metrics.score - a.metrics.score);
 
-    const { kept, dropped } = capPerGroup(passed, () => q.phrase, cap);
-    if (dropped > 0) notes.push(`"${q.phrase}": ${dropped} over the cap of ${cap}`);
+    // A query may carry its own cap. The unfiltered ones (ollama, llama.cpp,
+    // midjourney — phrases too rare on HN to clear 30 points) take a tighter
+    // one, since for them the cap IS the whole filter.
+    const queryCap = q.maxPerQuery ?? cap;
+    const { kept, dropped } = capPerGroup(passed, () => q.phrase, queryCap);
+    if (dropped > 0) notes.push(`"${q.phrase}": ${dropped} over the cap of ${queryCap}`);
 
     for (const { h, metrics } of kept) {
       const discussion = `https://news.ycombinator.com/item?id=${h.objectID}`;
