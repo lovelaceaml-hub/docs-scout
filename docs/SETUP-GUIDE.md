@@ -2,7 +2,12 @@
 
 ## What is needed
 
-Only Node. Verified on Node v24.18.0 on this Mac.
+Node (verified on v24.18.0), and — for the writer half (triage and alerts) — the `claude`,
+`codex` and `agy` CLIs already installed and logged in on this Mac. No API keys: every AI
+call shells out to one of those CLIs in headless mode, so it runs on subscriptions Anthony
+already pays for. `writer/lib/cliPaths.mjs` probes `~/.local/bin` first (where all three
+live), then the usual system locations — the same probe order as the-room's
+`orchestrator/lib/cli-paths.js`, because launchd starts jobs with a near-empty PATH.
 
 There are **no npm packages** to install — no `npm install` step, no `node_modules`. That is
 deliberate: this job runs unattended for years, and a dependency tree is a thing that rots.
@@ -44,16 +49,45 @@ second run is silent. Use `--reset` when you want to genuinely start over.
 Everything under `data/` is gitignored and safe to delete; deleting it only causes one
 noisy run.
 
-## Scheduling (not built yet)
+## Running the daily writer by hand
 
-The two launchd jobs come in later sections:
+```bash
+cd ~/Projects/docs-scout
+node writer/daily.mjs                # the real thing: fetch, triage, maybe alert
+node writer/daily.mjs --dry-run      # same pipeline, but never notifies or touches the ledger
+node writer/daily.mjs --test-alert   # skip the pipeline; one real, clearly labelled test push
+node writer/daily.mjs --quiet        # suppress progress lines
+```
 
-| Job | When |
-|---|---|
-| `com.anthony.docs-scout-daily` | daily 08:20 — official sources, alert or silence |
-| `com.anthony.docs-scout-weekly` | Sunday 08:40 — everything, three briefs, one ping |
+`--dry-run` still spends real AI calls (triage, and the double-gate if something looks
+MAJOR) so you can see the true decision — it only skips the notification and the alerts
+ledger. `--test-alert` is the opposite: it skips AI and the fetch entirely and only proves
+the banner/ntfy wiring itself works, which is also how to check whether the phone is
+actually subscribed to the ntfy topic (see USER-MANUAL.md).
 
-Nothing is installed yet, so nothing runs on its own.
+## Scheduling
+
+Both launchd jobs, once both exist:
+
+| Job | When | Status |
+|---|---|---|
+| `com.anthony.docs-scout-daily` | daily 08:20 — official sources, alert or silence | **live** (Section 3) |
+| `com.anthony.docs-scout-weekly` | Sunday 08:40 — everything, three briefs, one ping | not built yet (Section 6) |
+
+The daily job is installed at `~/Library/LaunchAgents/com.anthony.docs-scout-daily.plist`
+(copied from `launchd/` in this repo — that copy is the source of truth; edit it here, then
+re-copy and reload). Logs go to `~/Library/Logs/docs-scout/daily.log`. To reinstall or pick
+up a plist edit:
+
+```bash
+cp launchd/com.anthony.docs-scout-daily.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.anthony.docs-scout-daily.plist
+launchctl kickstart -k gui/501/com.anthony.docs-scout-daily   # run it right now, to test
+```
+
+Every run appends one line to `~/Automation/heartbeats.jsonl` (`job: "docs-scout-daily"`),
+and the job is registered in `~/Projects/watchman/config.json` at a 30-hour expected
+interval — if a morning is missed, Watchman says so.
 
 ## Adding a source
 
@@ -74,4 +108,7 @@ typo cannot quietly turn a source off.
 cd ~/Projects/docs-scout && npm test
 ```
 
-55 tests, no network — the HTTP tests run against a throwaway local server.
+159 tests, no network and no subprocess — every AI/CLI/curl/osascript boundary is
+dependency-injected, so `npm test` never spends a real model call or fires a real
+notification. Live behavior against the real CLIs is checked by hand (see
+`writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.

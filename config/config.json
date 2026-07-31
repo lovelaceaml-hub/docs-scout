@@ -24,6 +24,13 @@
     "muteDays": 14
   },
 
+  "ai": {
+    "_comment": "Model-per-stage, see the plan's 'Pipeline and models' section. Fallback chains (retry model, deterministic fallback) live in code, not here — only the primary model choice is config.",
+    "triage": { "model": "haiku", "retryModel": "sonnet", "timeoutMs": 120000 },
+    "alertGate": { "model": "sonnet", "timeoutMs": 120000 },
+    "alertProse": { "model": "sonnet", "timeoutMs": 120000 }
+  },
+
   "sources": {
     "vercel-changelog": {
       "enabled": true,

@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–2 of 11 built (the collector, five official feeds, the documentation watcher and five academy watchers). Nothing is scheduled yet.
+- **Status:** In progress — sections 1–3 of 11 built (the collector, the documentation watcher, and the daily writer: triage, a two-model double-gate before any alert, and same-day notifications). The daily job is **live**, 08:20 every morning. Weekly briefs are not built yet, so Sunday mornings are still quiet.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -48,6 +48,20 @@ by which section of which page changed.
 Supabase YouTube channel, watching for courses and sessions that were not there before.
 
 Run it twice in a row and the second run reports nothing. That is the whole design goal.
+
+## The daily alert (live)
+
+Every morning at 08:20, unattended: fetch, then Claude triages what's new. On a normal day
+that's the whole story — silence, no ping. On the rare day something is genuinely major (a
+breaking change with a date, a security advisory, a price change on something Anthony pays
+for, a flagship release) a second, independent Claude check has to name which of five
+specific reasons applies and cite the actual sentence that proves it — or nothing gets sent.
+A pass alerts both a Mac banner and a phone push.
+
+```bash
+node writer/daily.mjs --dry-run       # see today's real decision, nothing gets sent
+node writer/daily.mjs --test-alert    # fire one real, clearly labelled test push
+```
 
 ## The rule that keeps it honest
 

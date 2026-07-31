@@ -84,50 +84,32 @@ async function loadSourceModule(sourceId) {
   return mod;
 }
 
-export async function run(argv = []) {
-  const args = parseArgs(argv);
-  if (args.help) {
-    process.stdout.write(HELP);
-    return 0;
-  }
-
-  if (!["daily", "weekly"].includes(args.mode)) {
-    process.stderr.write(`unknown --mode "${args.mode}" (expected daily or weekly)\n`);
-    return 2;
-  }
-
-  const config = loadConfig();
-  const state = stateStore(path.join(DATA, "state"));
-  const ledger = ledgerStore(path.join(DATA, "ledger"), config.ledger || {});
-  const churn = churnStore(path.join(DATA, "state", "churn.json"), config.churn || {});
-
-  if (args.reset) {
-    const ids = args.reset === "all" ? Object.keys(config.sources || {}) : [args.reset];
-    for (const sid of ids) {
-      state.clear(sid);
-      ledger.clear(sid);
-      churn.clear(sid);
-      process.stdout.write(`reset ${sid}\n`);
-    }
-    churn.save(new Date().toISOString());
-    return 0;
-  }
-
-  const now = new Date().toISOString();
-  const say = (msg) => {
-    if (!args.quiet) process.stderr.write(`${msg}\n`);
-  };
+/**
+ * The fetch-and-diff loop, with no file I/O beyond state/ledger/churn — no fact
+ * sheet written, no exit code decided. This is what the CLI below wraps, and
+ * it is also what writer/daily.mjs calls directly: the writer needs the same
+ * facts the collector would have written, in memory, without shelling out to
+ * this file or re-parsing the plain-text sheet back into structured data.
+ *
+ * @param {object} input
+ * @param {object} input.config   the loaded config.json
+ * @param {"daily"|"weekly"} input.mode
+ * @param {string} [input.only]   run one source only
+ * @param {string} [input.now]    ISO instant, fixed for the whole run
+ * @param {(msg:string)=>void} [input.say]  progress line, one per source
+ * @param {string} [input.dataDir]  defaults to <repo>/data
+ * @returns {Promise<{facts:object[], sourceRows:object[], failures:object[], notes:string[], now:string}>}
+ */
+export async function collectAll({ config, mode, only = null, now = new Date().toISOString(), say = () => {}, dataDir = DATA } = {}) {
+  const state = stateStore(path.join(dataDir, "state"));
+  const ledger = ledgerStore(path.join(dataDir, "ledger"), config.ledger || {});
+  const churn = churnStore(path.join(dataDir, "state", "churn.json"), config.churn || {});
 
   const entries = Object.entries(config.sources || {}).filter(([sid, cfg]) => {
-    if (args.only && sid !== args.only) return false;
+    if (only && sid !== only) return false;
     if (cfg.enabled === false) return false;
-    return (cfg.modes || ["daily", "weekly"]).includes(args.mode);
+    return (cfg.modes || ["daily", "weekly"]).includes(mode);
   });
-
-  if (args.only && entries.length === 0) {
-    process.stderr.write(`no enabled source "${args.only}" for mode ${args.mode}\n`);
-    return 2;
-  }
 
   const facts = [];
   const sourceRows = [];
@@ -151,7 +133,7 @@ export async function run(argv = []) {
       config,
       http,
       state: sourceState,
-      mode: args.mode,
+      mode,
       now,
       log: (msg) => say(`  ${sid}: ${msg}`),
       fetchText: (url, opts = {}) => http.fetchText(url, { ...opts, http: config.http }),
@@ -186,6 +168,9 @@ export async function run(argv = []) {
           published: item.published,
           version: item.version,
           text: item.text || "",
+          // Carried for the writer half only (alert dedup keys) — never rendered
+          // onto the fact sheet, so this changes nothing about Sections 1–2.
+          key: item.key || null,
         });
         ledger.record(sid, item.key, now);
       }
@@ -209,6 +194,61 @@ export async function run(argv = []) {
   }
 
   churn.save(now);
+
+  return { facts, sourceRows, failures, notes, now };
+}
+
+export async function run(argv = []) {
+  const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(HELP);
+    return 0;
+  }
+
+  if (!["daily", "weekly"].includes(args.mode)) {
+    process.stderr.write(`unknown --mode "${args.mode}" (expected daily or weekly)\n`);
+    return 2;
+  }
+
+  const config = loadConfig();
+
+  if (args.reset) {
+    const state = stateStore(path.join(DATA, "state"));
+    const ledger = ledgerStore(path.join(DATA, "ledger"), config.ledger || {});
+    const churn = churnStore(path.join(DATA, "state", "churn.json"), config.churn || {});
+    const ids = args.reset === "all" ? Object.keys(config.sources || {}) : [args.reset];
+    for (const sid of ids) {
+      state.clear(sid);
+      ledger.clear(sid);
+      churn.clear(sid);
+      process.stdout.write(`reset ${sid}\n`);
+    }
+    churn.save(new Date().toISOString());
+    return 0;
+  }
+
+  const now = new Date().toISOString();
+  const say = (msg) => {
+    if (!args.quiet) process.stderr.write(`${msg}\n`);
+  };
+
+  const enabledForMode = Object.entries(config.sources || {}).filter(([sid, cfg]) => {
+    if (args.only && sid !== args.only) return false;
+    if (cfg.enabled === false) return false;
+    return (cfg.modes || ["daily", "weekly"]).includes(args.mode);
+  });
+  if (args.only && enabledForMode.length === 0) {
+    process.stderr.write(`no enabled source "${args.only}" for mode ${args.mode}\n`);
+    return 2;
+  }
+
+  const { facts, sourceRows, failures, notes } = await collectAll({
+    config,
+    mode: args.mode,
+    only: args.only,
+    now,
+    say,
+  });
 
   const sheet = renderFactSheet({
     facts,

@@ -16,10 +16,38 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Section 2 of 11. The **collector** works — the part that goes and looks. Nothing is
-scheduled and nothing writes you a brief yet.
+Sections 1–3 of 11. The **collector** works, and the **daily job is now live** —
+`com.anthony.docs-scout-daily` runs every morning at 08:20 on its own. Weekly briefs
+(Section 6) are not built yet, so Sunday morning is still quiet; what runs today is the
+same-day alert.
 
-You can run it by hand and read what it found:
+**Every day, silently:** it fetches the official sources, has Claude triage what's new, and
+— on a normal day — does nothing at all. No "all quiet" ping. Silence is the healthy,
+expected outcome.
+
+**On the rare day something is genuinely major** (a breaking change with a real date, a
+security advisory, a price change on something you pay for, or a flagship release), you get
+one alert: a banner on the Mac, and a push to your phone if it's subscribed (see below). Two
+independent Claude checks have to agree it's real before that happens — a fast first pass,
+then a stricter second pass that has to name which of five specific reasons applies and
+point at the actual sentence that says so. If it can't, nothing gets sent.
+
+### Is your phone actually subscribed?
+
+Nobody has confirmed the ntfy push reaches your phone yet. To check without waiting for a
+real major event:
+
+```bash
+cd ~/Projects/docs-scout && node writer/daily.mjs --test-alert
+```
+
+This sends one push clearly labelled `[TEST]` — it doesn't touch any real data. If you don't
+see it on your phone within a few seconds but the Mac banner appeared, the ntfy topic in The
+Room's config is fine and the phone-side subscription is what's missing.
+
+### Running the collector by hand
+
+You can still run the fetch-only half and read what it found without triggering any alerts:
 
 ```bash
 cd ~/Projects/docs-scout && node collector/main.mjs --mode daily --dry-run
@@ -109,3 +137,10 @@ quiet on a weekday, that is the correct outcome, not a broken job.
   `--reset vercel-changelog` first, and it will forget and look again from scratch.
 - *"A source says FAILED"* — that is the honest answer, and one dead source never stops the
   others. If the same one fails for a week, its adapter needs a look.
+- *"Did today's run actually happen?"* — check `~/Automation/heartbeats.jsonl` for a line
+  with `"job":"docs-scout-daily"`. `"ok":true` means it ran cleanly (silence or an alert
+  both count as clean); `"ok":false` means the AI triage step failed and fell back to a safe
+  default — Watchman will flag it.
+- *"I want to see today's full run without waiting for 08:20"* — `node writer/daily.mjs
+  --dry-run` runs the real thing (fetch, triage, the double-gate) but never sends a real
+  notification, so it's safe to run any time.

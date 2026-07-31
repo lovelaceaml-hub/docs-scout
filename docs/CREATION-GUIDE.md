@@ -183,12 +183,12 @@ after `process.stdout.write(sheet)` — a 160 KB write was still queued when the
 killed. It now sets `process.exitCode` and lets Node exit on its own, which flushes first.
 Any future entry point in this repo must do the same.
 
-## Tests
+## Tests (sections 1–2)
 
-`npm test` — 98 tests, `node --test`, no network. The HTTP tests run against a throwaway
-`node:http` server on a random port, because the behaviour under test *is* HTTP behaviour:
-what a wrong-content-type 200 does, what a 304 does, what a 429 does. Adapter tests drive
-the real `collect()` through a fake `ctx` fed from fixtures in `tests/fixtures/`.
+98 tests at the end of section 2, `node --test`, no network. The HTTP tests run against a
+throwaway `node:http` server on a random port, because the behaviour under test *is* HTTP
+behaviour: what a wrong-content-type 200 does, what a 304 does, what a 429 does. Adapter
+tests drive the real `collect()` through a fake `ctx` fed from fixtures in `tests/fixtures/`.
 
 Some fixtures exist purely to prove a trap stays caught:
 
@@ -199,3 +199,150 @@ Some fixtures exist purely to prove a trap stays caught:
 | `skilljar-soft404.html` | the catalogue shell wearing a course URL is never reported as a course |
 | `skilljar-course.html` | `headTitle` finds "Claude Code in Action", not the SVG icon's "Arrow Nav Down" |
 | `llms-index.txt` | `llms-full.txt` links are never followed, and nested entries are still pages |
+
+## Section 3 — the writer half turns on
+
+The collector was the whole story through section 2: it never judges, never calls a model.
+Section 3 is where an AI opinion first enters the system, and everything here is built
+around one worry — a same-day phone alert is the most interruptive thing this project can
+do to Anthony, so the bar for sending one has to be genuinely hard to clear by accident.
+
+```
+writer/ai.mjs        — isolated claude/codex/agy spawns, model validation, runStructured()
+writer/lib/criteria.mjs — the profile card + 5 MAJOR criteria, shared by triage AND the gate
+writer/triage.mjs    — haiku classifies every fact: MAJOR / OFFICIAL / COMMUNITY / SKIP
+writer/alert.mjs     — the double-gate (sonnet) + alert prose (sonnet)
+writer/lib/alertsLedger.mjs — JSONL, what has ever been alerted (dedup)
+notify.mjs           — osascript banner + ntfy curl push + heartbeat, each try/caught alone
+writer/daily.mjs      — wires all of the above onto collector/main.mjs's collectAll()
+bin/run-daily.sh      — launchd wrapper (PATH resolution, same pattern as church-data-backup)
+launchd/com.anthony.docs-scout-daily.plist — daily 08:20, installed and kickstart-tested live
+```
+
+### `collectAll()` — the one refactor to sections 1–2's code
+
+`collector/main.mjs`'s fetch-and-diff loop was previously private to its own CLI. It is now
+exported as `collectAll({ config, mode, now, say, dataDir })`, returning
+`{ facts, sourceRows, failures, notes }` in memory. `run()` (the CLI) is now a thin wrapper
+around it. This is what lets `writer/daily.mjs` use the exact same facts the collector would
+have written to a fact sheet, without shelling out to `main.mjs` or re-parsing the plain-text
+sheet back into structured data — the fact sheet stays a *rendering* of those facts, never a
+second source of truth. `item.key` is now also carried onto each fact (harmless — nothing in
+sections 1–2 reads it) so `alert.mjs` has a stable dedup identity to key the alerts ledger on.
+
+### Isolated AI spawns (`writer/ai.mjs`)
+
+Copies the exact flags from `personal-plaud/app/ai.py`'s `run_claude`/`run_codex`/
+`run_antigravity`, translated to Node, with `the-room/orchestrator/lib/child.js`'s
+`buildChildEnv()` pattern for the environment: start from an **empty** object, copy in only
+`HOME`/`USER`/`LOGNAME`/`TMPDIR`, and build `PATH` from a probed list of bin directories
+(`writer/lib/cliPaths.mjs`, itself copied from `the-room/orchestrator/lib/cli-paths.js`).
+This process may itself be running inside a Claude session carrying
+`ANTHROPIC_API_KEY`/`CLAUDE_*` — if any of that leaked into a spawned `claude`, the CLI
+would try to authenticate the wrong way and fail (this bit the-room for real).
+
+Claude also gets personal-plaud's isolation flags (`--setting-sources ""`,
+`--strict-mcp-config`, a tool denylist, `--no-session-persistence`) — without them, a global
+CLAUDE.md or skill can make Claude answer conversationally instead of doing the actual task
+(personal-plaud measured this: 647 characters of chat instead of a 14,897-character
+document). Codex reads its answer from `--output-last-message`, never stdout (stdout is a
+banner + the echoed prompt + a token count). **Codex's subscription is exhausted until
+4 August 2026** — nothing in the daily critical path uses it; triage and alerts are both
+Claude, per the plan's model-per-stage table.
+
+`validateModel()` is deliberately unforgiving — an unrecognised model throws before a
+process is ever spawned, rather than silently substituting a default. This is what makes
+"someone typos a model id in config" testable: it fails loudly and immediately, and
+`triage.mjs`'s own retry chain absorbs it as an ordinary failure.
+
+`runStructured()` is generic, provider-agnostic JSON: two attempts (validated against a
+hand-rolled JSON-Schema-shaped check, not a full schema engine — zero dependencies, and
+the shapes this project needs are flat), then an optional pipe-delimited fallback the caller
+supplies. No caller uses it yet — `triage.mjs` stays pipe-delimited on purpose (the plan
+found that protocol more robust for a flat per-line classification) — it exists now because
+the guide/course work in sections 7+ needs it, and it is fully unit-tested with an injected
+`run` stub rather than waiting for a real consumer to prove it works.
+
+### Triage and the double-gate
+
+One prompt file, `writer/lib/criteria.mjs`, is the single source of truth for both the
+profile card and the 5 MAJOR criteria — triage and the gate must agree on exactly what
+"MAJOR" means, or a fact could clear triage's bar and then fail the gate's for no reason
+other than the two prompts drifting apart.
+
+**Triage** (`writer/triage.mjs`) is haiku, given every new fact, replying one pipe-delimited
+line per fact: `<n>|<TIER>|<PRACTICE>|<reason>`. Parsing is defensive — code fences,
+preamble, out-of-range or malformed lines are dropped, not fatal. A response with zero
+parseable lines retries once on sonnet; if that also fails, `deterministicFallback()`
+classifies every fact from its own already-known `tier` field (official/community) and
+**never assigns MAJOR** — an AI outage degrades to "no same-day alerts today", never to a
+false one.
+
+**The double-gate** (`writer/alert.mjs`) is the second, independent check: sonnet is shown
+the ONE candidate fact triage flagged and must reply `MAJOR|<criterion 1-5>|<justification
+citing the fact's own text>` or `NOT_MAJOR|<reason>`. A `MAJOR` verdict that cites an
+out-of-range or missing criterion number, or gives no justification, is parsed as
+`NOT_MAJOR` — a claim without a citation does not count. If the gate call itself throws
+(bad model, CLI down, timeout), that also resolves to `NOT_MAJOR`. The rule, in the plan's
+own words: "skip, never a wrong alert."
+
+A gate pass never gets suppressed by a prose failure — `writeAlertProse()` falls back to a
+plain `title — url` line if sonnet's prose call fails, because by that point the fact is
+already confirmed MAJOR and Anthony would rather get a plain sentence than nothing.
+
+### Alerts ledger and dedup
+
+`writer/lib/alertsLedger.mjs` is one JSONL file, `data/state/alerts.jsonl` — a handful of
+lines a year, so reading it whole on every check is simpler than an index. `alert.mjs`'s
+`alertKey()` prefers the source's own dedupe key, then the fact's URL, then
+`source|title` — checked *before* spending a gate call, so a rerun (or, later, a Sunday
+brief re-reading the same week's facts) costs nothing and never re-pings.
+
+### `notify.mjs` — three independently-failing channels
+
+Copies watchman.py's `notify()` doctrine exactly: the Mac banner **always** fires, not only
+as a fallback when ntfy errors, because a 2xx from ntfy only proves the *server* accepted
+the push — on 27 July 2026 Watchman had been reporting successful delivery to a phone that
+was never subscribed. The ntfy topic is read from `the-room/config/config.json` **at
+runtime** and is never stored in this repo. `curl --data-raw` (not `-d`) posts the body, so
+alert prose that happened to start with `@` is never misread as a filename. Every exec
+boundary (osascript, curl) takes an injectable `execImpl`, which is how `tests/notify.test.mjs`
+proves the header/URL construction and 2xx-detection logic without ever popping a real
+banner or hitting the real ntfy server during `npm test`.
+
+### `writer/daily.mjs` — wiring, not new judgment
+
+The orchestrator makes no decisions of its own; it sequences `collectAll → triage → (any
+MAJOR? → dedup check → double-gate → prose → notify) → heartbeat` and wraps the entire body
+in one try/catch. Every exit path — zero new facts, zero MAJOR, a downgraded gate, a real
+alert, or a crash — writes exactly one heartbeat, so Watchman's view of "did today's job
+work" never depends on which branch a given morning happened to take. `--dry-run` still
+spends real AI calls (so you see the true decision) but never calls `notify()` or touches
+the ledger; `--test-alert` is the opposite — it skips the whole pipeline and fires one real,
+clearly-labelled push, which doubles as the way to check whether Anthony's phone is actually
+subscribed to the ntfy topic.
+
+### Live-fire verification actually performed
+
+Beyond the dependency-injected test suite (below), the real chain was run end-to-end against
+a fabricated breaking-change fixture, in an isolated `/tmp` data directory so production
+files were never touched: haiku correctly triaged it MAJOR, sonnet's gate cited a valid
+criterion with a real justification, sonnet wrote plain-language prose, and `notify()`
+returned `{banner:true, ntfy:true}` — both a real Mac banner and a real phone push fired. A
+second run of the identical fixture correctly skipped notifying (dedup). The daily launchd
+job was bootstrapped and `launchctl kickstart -k`'d for real against live sources (exit 0,
+clean heartbeat). `--test-alert` was also run for real, independent of that fixture, and
+also returned both channels sent.
+
+## Tests (section 3)
+
+159 tests total (98 from sections 1–2 plus 61 new). Every AI/CLI/curl/osascript boundary is
+dependency-injected — `tests/ai.test.mjs`, `triage.test.mjs`, `alert.test.mjs` and
+`daily.test.mjs` pass in a stub `runModel`/`collect`/`notifyFn`/`heartbeatFn`, so `npm test`
+spends no tokens, starts no subprocess, and sends no real notification. `tests/daily.test.mjs`
+specifically proves: a fabricated MAJOR fixture alerts and writes one ledger line; rerunning
+it does not duplicate; zero facts and zero-MAJOR are both total silence (no `notify()`
+call); a downgraded gate does not alert; a fully broken triage model never throws and reports
+`ok:false` on the heartbeat; an unexpected exception anywhere is caught and also reports
+`ok:false` rather than crashing; `--dry-run` never touches the ledger, the fact-sheet file,
+or the heartbeat.
