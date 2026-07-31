@@ -18,6 +18,12 @@
     "retentionDays": 400
   },
 
+  "churn": {
+    "_comment": "A page that changes on this many consecutive polls is carrying a build id or a timestamp, not real edits. It goes quiet for muteDays, and one unchanged poll clears it.",
+    "muteAfter": 3,
+    "muteDays": 14
+  },
+
   "sources": {
     "vercel-changelog": {
       "enabled": true,
@@ -71,6 +77,97 @@
       "maxItems": 12,
       "followLinks": true,
       "followLimit": 12
+    },
+
+    "docs-pages": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "_note": "Watches four llms.txt indexes. The index is read in full every run (cheap, and a new page appearing is the best signal here); page bodies are polled in a rotating slice so the whole corpus comes round every few days without hammering anyone. The first run for an index records it silently.",
+      "indexes": [
+        {
+          "id": "claude-code",
+          "label": "Claude Code",
+          "url": "https://code.claude.com/docs/llms.txt",
+          "area": "claude-code",
+          "brief": "ai-tools",
+          "maxPagesPerRun": { "daily": 25, "weekly": 60 }
+        },
+        {
+          "id": "codex",
+          "label": "Codex",
+          "url": "https://developers.openai.com/llms.txt",
+          "area": "codex",
+          "brief": "ai-tools",
+          "sectionPrefix": "Codex — ",
+          "_note": "One index covers OpenAI API, Ads, Plugins, Workspace Agents and Codex. The em dash in the heading is theirs. The advertised /codex/llms.txt is a dead redirect — drive from this index only.",
+          "maxPagesPerRun": { "daily": 20, "weekly": 50 }
+        },
+        {
+          "id": "supabase",
+          "label": "Supabase",
+          "url": "https://supabase.com/llms.txt",
+          "area": "supabase",
+          "brief": "web-stack",
+          "_note": "The ROOT llms.txt — /docs/llms.txt is a 404. Only ~31 guides, so a weekly run covers all of them.",
+          "maxPagesPerRun": { "daily": 12, "weekly": 40 }
+        },
+        {
+          "id": "vercel",
+          "label": "Vercel",
+          "url": "https://vercel.com/llms.txt",
+          "area": "vercel",
+          "brief": "web-stack",
+          "pathPrefix": "/docs",
+          "appendMd": true,
+          "_note": "1,700+ links, of which only the /docs ones have markdown twins (vercel.com/academy.md answers 200 + HTML). A missing page answers 200 + text/markdown + '# Page Not Found', which only the body can catch.",
+          "maxPagesPerRun": { "daily": 20, "weekly": 60 }
+        }
+      ]
+    },
+
+    "anthropic-academy": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "url": "https://anthropic.skilljar.com/",
+      "_note": "Skilljar. Course pages are 1.2MB each, so this is weekly and re-checks a rotating handful. A bad slug wears the catalogue shell's title — that is the soft-404 guard.",
+      "newCourseLimit": 6,
+      "recheckPerRun": 6
+    },
+
+    "vercel-academy": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "url": "https://vercel.com/academy",
+      "_note": "The one Vercel page with no .md twin — vercel.com/academy.md answers 200 with HTML. Course names come from the anchor text.",
+      "newCourseLimit": 6
+    },
+
+    "openai-academy": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "_note": "Three overlapping listing pages; de-duplicated by URL. Anchor text is the format and club, not the title — the title comes from og:title on a follow-up fetch.",
+      "listings": [
+        "https://academy.openai.com/en/public/events",
+        "https://academy.openai.com/en/public/content",
+        "https://academy.openai.com/"
+      ],
+      "newItemLimit": 8
+    },
+
+    "nextjs-learn": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "url": "https://nextjs.org/learn",
+      "_note": "Courses and their chapters are told apart by path depth. Chapter titles come straight from the anchor text."
+    },
+
+    "supabase-youtube": {
+      "enabled": true,
+      "modes": ["weekly"],
+      "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCNTVzV1InxHV-YR0fSajqPQ",
+      "_note": "media:description carries the full video description, which is where the real content is. Section 10 downloads and transcribes from this list.",
+      "maxItems": 15,
+      "maxTextChars": 3000
     }
   }
 }

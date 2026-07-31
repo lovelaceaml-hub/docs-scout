@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — section 1 of 11 built (the collector and the first five official sources). Nothing is scheduled yet.
+- **Status:** In progress — sections 1–2 of 11 built (the collector, five official feeds, the documentation watcher and five academy watchers). Nothing is scheduled yet.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -36,9 +36,16 @@ node collector/main.mjs --mode daily --dry-run     # plain text
 node collector/main.mjs --mode daily --read        # the same thing, as a page in your browser
 ```
 
-Five official sources are live: the Vercel changelog, the Codex + ChatGPT changelog, the
-Claude Code changelog, GitHub releases for Claude Code and Codex (stable releases only —
-never an alpha), and the Supabase changelog with each entry's full text followed up.
+Eleven official sources are live.
+
+**Every day** — the Vercel changelog, the Codex + ChatGPT changelog, the Claude Code
+changelog, GitHub releases for Claude Code and Codex (stable releases only, never an
+alpha), the Supabase changelog with each entry's full text followed up, and the
+documentation itself: 1,180 pages across Claude Code, Codex, Supabase and Vercel, reported
+by which section of which page changed.
+
+**Once a week** — Anthropic Academy, Vercel Academy, OpenAI Academy, Next.js Learn and the
+Supabase YouTube channel, watching for courses and sessions that were not there before.
 
 Run it twice in a row and the second run reports nothing. That is the whole design goal.
 

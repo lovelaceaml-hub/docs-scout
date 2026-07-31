@@ -1,0 +1,24 @@
+# Example Developers
+
+> Documentation hub for several products at once, which is what
+> developers.openai.com actually does.
+
+## Documentation sets
+- [Other product index](https://example.com/other/llms.txt)
+- [Other product full docs](https://example.com/other/llms-full.txt)
+
+## Widgets — Basics
+- [Widget quickstart](https://example.com/widgets/quickstart.md): Get a widget running in five minutes.
+- [Widget reference](https://example.com/widgets/reference.md): Every widget option.
+
+## Codex — Cli
+- [Codex CLI](https://example.com/codex/cli.md): Run Codex from your terminal.
+  - [Codex CLI flags](https://example.com/codex/cli/flags.md): Every flag, with defaults.
+
+## Codex — Skills
+- [Build skills](https://example.com/codex/skills.md): Package repeatable procedures.
+- [Build skills](https://example.com/codex/skills.md): A duplicate line, which these indexes do contain.
+
+## Pages without markdown suffixes
+- [Plain page](https://example.com/docs/plain): The index links the page, not a .md twin.
+- [Off-path page](https://example.com/kb/other): Not under /docs.

@@ -16,7 +16,7 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Section 1 of 11. The **collector** works — the part that goes and looks. Nothing is
+Section 2 of 11. The **collector** works — the part that goes and looks. Nothing is
 scheduled and nothing writes you a brief yet.
 
 You can run it by hand and read what it found:
@@ -41,7 +41,7 @@ It costs nothing extra: no AI is involved in either version, it is just the same
 written out twice. The plain-text one stays because that is the copy the AI half is fed
 later, and feeding it a web page would cost more for no benefit.
 
-The five things it currently watches:
+What it currently watches, every day:
 
 | What | Where it looks |
 |---|---|
@@ -50,6 +50,36 @@ The five things it currently watches:
 | Claude Code changelog | code.claude.com |
 | Claude Code + Codex releases | GitHub — stable versions only, never alphas |
 | Supabase changelog | supabase.com, following each link for the real text |
+| The documentation itself | Claude Code, Codex, Supabase and Vercel — 1,180 pages |
+
+And once a week, on top of that:
+
+| What | Where it looks |
+|---|---|
+| Anthropic Academy | anthropic.skilljar.com — 22 courses |
+| Vercel Academy | vercel.com/academy — 21 courses |
+| OpenAI Academy | academy.openai.com — sessions and resources |
+| Next.js Learn | nextjs.org/learn — courses and chapters |
+| Supabase on YouTube | the channel feed, with each video's full description |
+
+### About the documentation watcher
+
+There is no feed for "the docs changed", so this reads each product's index of every page
+it has, and then reads the pages themselves a few dozen at a time — the whole set comes
+round every few days without hammering anyone's servers.
+
+When a page changes you are told **which part** of it changed, by heading, with the new
+wording attached. Not "the hooks page changed" — *"Hooks reference: new section
+PostToolUse, changed section PreToolUse"*, and then the actual new text.
+
+A handful of docs pages change every single time anyone looks at them, because they carry
+a build number rather than real edits. After three polls in a row like that, a page is
+muted for a fortnight — and the poll that mutes it says so, so nothing goes quiet behind
+your back. One calm poll and it is listening again.
+
+**The first time it sees a new source it stays silent on purpose.** Announcing 1,180 "new"
+pages on day one would be noise, not news. It records what is there and reports changes
+from the next run.
 
 ## Reading a fact sheet
 

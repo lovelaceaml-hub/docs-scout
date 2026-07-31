@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as http from "./lib/http.mjs";
 import { stateStore } from "./lib/state.mjs";
 import { ledgerStore } from "./lib/ledger.mjs";
+import { churnStore } from "./lib/churn.mjs";
 import { renderFactSheet, renderFactSheetHtml } from "./lib/factsheet.mjs";
 import { execFile } from "node:child_process";
 
@@ -98,14 +99,17 @@ export async function run(argv = []) {
   const config = loadConfig();
   const state = stateStore(path.join(DATA, "state"));
   const ledger = ledgerStore(path.join(DATA, "ledger"), config.ledger || {});
+  const churn = churnStore(path.join(DATA, "state", "churn.json"), config.churn || {});
 
   if (args.reset) {
     const ids = args.reset === "all" ? Object.keys(config.sources || {}) : [args.reset];
     for (const sid of ids) {
       state.clear(sid);
       ledger.clear(sid);
+      churn.clear(sid);
       process.stdout.write(`reset ${sid}\n`);
     }
+    churn.save(new Date().toISOString());
     return 0;
   }
 
@@ -156,6 +160,12 @@ export async function run(argv = []) {
       // used to filter the returned list — dedupe stays here, so that resetting
       // a source and re-running always reproduces the same output.
       isNew: (key) => ledger.isNew(sid, key),
+      // Shared, namespaced to this source. A page that changes on every single
+      // poll is noise, and this is how it goes quiet — see lib/churn.mjs.
+      churn: {
+        observe: (key, changed) => churn.observe(sid, key, changed, now),
+        mutedKeys: () => churn.mutedKeys(sid, now),
+      },
     };
 
     try {
@@ -197,6 +207,8 @@ export async function run(argv = []) {
       // ETag would make the next run think it had already seen what it never got.
     }
   }
+
+  churn.save(now);
 
   const sheet = renderFactSheet({
     facts,

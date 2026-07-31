@@ -52,8 +52,19 @@ ctx = {
   isNew(key),     // ADVISORY. True when the ledger has never reported this key.
                   // Use it only to decide whether a follow-up fetch is worth
                   // spending. Never use it to filter the returned list — see rule 3.
+  churn: {
+    observe(key, changed),  // -> { muted, justMuted, streak }
+    mutedKeys(),
+  },
 }
 ```
+
+`churn` is for sources that poll the same page over and over. Tell it whether the
+page changed; when it answers `muted: true`, update your stored hash and say
+nothing — that page changes on every single poll and is carrying a build id, not
+an edit. The poll that first trips the mute comes back `justMuted: true` and is
+still reported, with a note, so a page never goes quiet unannounced. One
+unchanged poll clears the streak. Shared file, namespaced by source id.
 
 ## Hard rules
 

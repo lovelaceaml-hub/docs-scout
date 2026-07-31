@@ -37,6 +37,7 @@ second run is silent. Use `--reset` when you want to genuinely start over.
 | `config/config.json` | which sources run, and their settings. **No secrets, ever.** |
 | `data/state/` | ETags and page hashes — how a source knows nothing changed |
 | `data/ledger/` | what has already been reported — how the second run stays silent |
+| `data/state/churn.json` | docs pages that change on every poll, and are muted for a fortnight |
 | `data/facts/` | saved fact sheets from real (non-dry) runs |
 | `digests/`, `guides/` | the things you actually read. Committed to git. |
 

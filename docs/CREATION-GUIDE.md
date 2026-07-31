@@ -43,6 +43,10 @@ Node ESM, `.mjs`, **zero dependencies**.
 | `state.mjs` | per-source ETags, hashes, cursors |
 | `ledger.mjs` | what has already been reported |
 | `factsheet.mjs` | the numbered plain-text output |
+| `docsindex.mjs` | reading an `llms.txt` index (section 2) |
+| `mdpage.mjs` | normalising a markdown docs page and diffing it by section (section 2) |
+| `catalog.mjs` | pulling a course list out of an HTML listing page (section 2) |
+| `churn.mjs` | muting pages that change on every poll (section 2) |
 
 ### Three rules inside `http.mjs`
 
@@ -85,6 +89,69 @@ semver only, which also drops sibling tags that share a monorepo's release feed
 (`rusty-v8-v150.4.0` appears in `openai/codex`'s feed). Against the live feed on
 2026-07-31: 20 entries seen, 11 kept, 9 filtered.
 
+## The six sources in section 2
+
+| Source | Shape | The catch |
+|---|---|---|
+| `docs-pages` | four `llms.txt` indexes → per-page markdown | see below — this is the substantial one |
+| `anthropic-academy` | Skilljar catalogue page | a bad slug wears the catalogue shell's `<title>`; the page is 1.2MB, so weekly with a rotating re-check |
+| `vercel-academy` | HTML listing | the one Vercel page with **no** `.md` twin — `vercel.com/academy.md` answers 200 with 480KB of HTML |
+| `openai-academy` | three overlapping HTML listings | anchor text is "Livestream · Builders", not a title; the real name is `og:title` on the item's own page |
+| `nextjs-learn` | one HTML listing | courses and chapters are told apart by path depth; course links say "Start", so the slug is the better label |
+| `supabase-youtube` | channel Atom feed | `media:description` (inside `media:group`, which the generic feed parser does not reach) carries the full description |
+
+All five academies are **weekly only**. Courses do not launch daily and their pages are
+large; polling them every morning would cost minutes for nothing.
+
+### How `docs-pages` works
+
+There is no "the docs changed" feed for any of these products. What each one publishes is
+an `llms.txt` index of every page it has, and a markdown twin per page. So the watcher
+works on two levels:
+
+1. **The index, in full, every run** (one fetch each). A page appearing in the index is a
+   feature being documented — the highest-signal event this source produces. A page leaving,
+   or its one-line blurb being rewritten, is reported too. Cheap, and it covers everything.
+2. **The page bodies, a rotating slice per run.** Vercel alone lists 838 docs pages under
+   `/docs`; fetching all of them daily is out of the question. Each run polls
+   `maxPagesPerRun` pages from where the last run stopped, so the corpus comes round every
+   few days. Live timing: a full daily run including all of section 1 is about **2m15s**.
+
+**Section hashes, not page hashes.** What is stored per page is one 32-bit hash per `##`
+section, never the page itself. That buys the difference between "the hooks page changed"
+and *"Hooks reference — new section PostToolUse, changed section PreToolUse"* with the new
+prose of just those sections attached. State stays small and rule 5 (never store content)
+holds.
+
+**The first run is silent.** Seeding 1,180 pages would announce 1,180 "new" pages on day
+one. An unseeded index is recorded with a note and reports changes from the next run.
+`--reset docs-pages` re-seeds.
+
+**Churn muting** (`lib/churn.mjs`, `data/state/churn.json`). A page that changes on three
+consecutive polls is carrying a build id, not edits; it goes quiet for a fortnight. The
+poll that trips the mute is still reported, with a sentence saying it is being muted — a
+page never goes quiet unannounced. One unchanged poll clears the streak. The plan calls
+docs-page churn this project's top false-positive risk; this is the answer, and the
+thresholds are config, not code.
+
+### Traps found live while building section 2
+
+- **`vercel.com/docs/<anything>.md` answers HTTP 200 with `text/markdown` and a body reading
+  "# Page Not Found".** Content-type assertion cannot catch this one — only the body can.
+  `mdpage.looksMissing()` does, and a fixture proves it.
+- **`developers.openai.com/codex/community/codex-for-oss.md` answers 200 with `text/html`**
+  despite being listed as a markdown page in their own index. The content-type assert
+  rejected it live on the first run and the other 137 Codex pages carried on.
+- **Every academy page contains several `<title>` elements**, because each inline `<svg>`
+  icon has one. `academy.openai.com`'s first `<title>` in document order reads "Arrow Nav
+  Down". `catalog.headTitle()` reads `<head>` and nowhere else.
+- **`code.claude.com` and `developers.openai.com` prepend an identical "fetch the complete
+  documentation index" blockquote to every markdown page.** Left in, a reword of that
+  boilerplate would look like every page in the docs changing at once. `stripPrelude()`
+  removes it — and only it; a genuine callout blockquote survives.
+- **`supabase.com/llms/js.txt` is a 160KB bundle, not an index.** It belongs to the guide
+  build in section 8, not to a watcher.
+
 ## Failure behaviour
 
 - Each source runs inside its own try/catch. One dead source never costs the others.
@@ -118,10 +185,17 @@ Any future entry point in this repo must do the same.
 
 ## Tests
 
-`npm test` — 55 tests, `node --test`, no network. The HTTP tests run against a throwaway
+`npm test` — 98 tests, `node --test`, no network. The HTTP tests run against a throwaway
 `node:http` server on a random port, because the behaviour under test *is* HTTP behaviour:
 what a wrong-content-type 200 does, what a 304 does, what a 429 does. Adapter tests drive
 the real `collect()` through a fake `ctx` fed from fixtures in `tests/fixtures/`.
 
-The `-rc` fixture in `tests/fixtures/github-releases.atom` exists to prove a release
-candidate can never reach a brief.
+Some fixtures exist purely to prove a trap stays caught:
+
+| Fixture | Proves |
+|---|---|
+| `github-releases.atom` | a release candidate can never reach a brief |
+| `page-not-found.md` | a 200-plus-`text/markdown` "Page Not Found" is a missing page, not a rewritten one |
+| `skilljar-soft404.html` | the catalogue shell wearing a course URL is never reported as a course |
+| `skilljar-course.html` | `headTitle` finds "Claude Code in Action", not the SVG icon's "Arrow Nav Down" |
+| `llms-index.txt` | `llms-full.txt` links are never followed, and nested entries are still pages |
