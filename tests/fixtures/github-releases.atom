@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/example/tool/releases</id>
+  <title>Release notes from tool</title>
+  <updated>2026-07-25T01:35:47Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v3.0.0-rc.1</id>
+    <updated>2026-07-25T01:35:55Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example/tool/releases/tag/v3.0.0-rc.1"/>
+    <title>v3.0.0-rc.1</title>
+    <content type="html">&lt;p&gt;Release candidate. Anthony must never be told about this one.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v2.9.0-alpha.4</id>
+    <updated>2026-07-24T10:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example/tool/releases/tag/v2.9.0-alpha.4"/>
+    <title>v2.9.0-alpha.4</title>
+    <content type="html">&lt;p&gt;Alpha build.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/rusty-v8-v150.4.0</id>
+    <updated>2026-07-23T10:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example/tool/releases/tag/rusty-v8-v150.4.0"/>
+    <title>rusty-v8-v150.4.0</title>
+    <content type="html">&lt;p&gt;A sibling project sharing the monorepo release feed.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v2.8.0</id>
+    <updated>2026-07-22T09:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example/tool/releases/tag/v2.8.0"/>
+    <title>v2.8.0</title>
+    <content type="html">&lt;h2&gt;What&#39;s changed&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Added a real feature&lt;/li&gt;
+&lt;li&gt;Fixed a real bug&lt;/li&gt;
+&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v2.7.0</id>
+    <updated>2026-07-20T09:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example/tool/releases/tag/v2.7.0"/>
+    <title>v2.7.0</title>
+    <content type="html">&lt;p&gt;An earlier stable release.&lt;/p&gt;</content>
+  </entry>
+</feed>

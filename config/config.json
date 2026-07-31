@@ -1,0 +1,76 @@
+{
+  "_comment": "Docs Scout configuration. NO SECRETS EVER. The ntfy topic is read at runtime from the-room's config; it is never stored here. Sources are added one section at a time — an adapter file with no entry here simply does not run.",
+
+  "http": {
+    "userAgent": "docs-scout/1.0",
+    "timeoutMs": 30000,
+    "retries": 3,
+    "backoffMs": 1500,
+    "maxBackoffMs": 30000
+  },
+
+  "factsheet": {
+    "maxBodyChars": 4000,
+    "maxItemsPerSource": 25
+  },
+
+  "ledger": {
+    "retentionDays": 400
+  },
+
+  "sources": {
+    "vercel-changelog": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "url": "https://vercel.com/atom",
+      "maxItems": 15
+    },
+
+    "codex-changelog": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "url": "https://developers.openai.com/codex/changelog/rss.xml",
+      "_note": "308-redirects to learn.chatgpt.com/docs/changelog/rss.xml as of 2026-07-31. content:encoded carries full markdown bodies. Covers ChatGPT app releases as well as Codex.",
+      "maxItems": 15
+    },
+
+    "claude-code-changelog": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "url": "https://code.claude.com/docs/en/changelog.md",
+      "_note": "A markdown page, not a feed. Versions arrive as <Update label=\"2.1.220\" description=\"July 25, 2026\"> blocks.",
+      "maxItems": 12
+    },
+
+    "github-releases": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "maxItems": 10,
+      "repos": [
+        {
+          "repo": "anthropics/claude-code",
+          "area": "claude-code",
+          "brief": "ai-tools",
+          "tagPattern": "^v?\\d+\\.\\d+\\.\\d+$"
+        },
+        {
+          "repo": "openai/codex",
+          "area": "codex",
+          "brief": "ai-tools",
+          "tagPattern": "^v?\\d+\\.\\d+\\.\\d+$"
+        }
+      ],
+      "_note": "tagPattern keeps stable semver only. The prerelease filter (-alpha/-rc/-beta/-pre/-dev) runs first and is unconditional, so a repo with no tagPattern still never reports a prerelease."
+    },
+
+    "supabase-changelog": {
+      "enabled": true,
+      "modes": ["daily", "weekly"],
+      "url": "https://supabase.com/changelog-rss.xml",
+      "_note": "The feed is titles+links only. Each item's page has a clean .md twin (verified 2026-07-31, real 404s on bad slugs) which we fetch for the full text; the HTML <article class=\"prose\"> block is the fallback.",
+      "maxItems": 12,
+      "followLinks": true,
+      "followLimit": 12
+    }
+  }
+}

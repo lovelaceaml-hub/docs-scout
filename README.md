@@ -1,0 +1,49 @@
+# Docs Scout
+
+## Quick links
+
+- **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
+- **Status:** In progress — section 1 of 11 built (the collector and the first five official sources). Nothing is scheduled yet.
+- **Docs:**
+  - [User Manual](docs/USER-MANUAL.md) — how to use it
+  - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
+  - [Creation Guide](docs/CREATION-GUIDE.md) — how it was built
+  - [All documents →](docs/)
+
+## What it is
+
+One system that watches the official documentation, changelogs and academies behind the
+tools Anthony builds with — Claude Code, Codex, Vercel, Supabase — plus the wider AI world
+he follows, and tells him plainly what changed and what is worth adopting.
+
+Three things come out of it:
+
+1. **Three weekly briefs**, Sunday morning — AI tools, web stack, AI news.
+2. **Five living guides** — best practice per tool, rewritten in place as things change,
+   including a "worth adopting (you're not using this yet)" section in each.
+3. **A content archive** — the full docs and academy courses, videos transcribed and images
+   read, backed up and indexed.
+
+Plus a same-day alert when something genuinely major lands. Silence the rest of the time.
+
+## What works today
+
+The **collector** — the half that has no AI in it at all. It fetches, works out what is
+actually new, and writes a numbered plain-text fact sheet:
+
+```bash
+node collector/main.mjs --mode daily --dry-run
+```
+
+Five official sources are live: the Vercel changelog, the Codex + ChatGPT changelog, the
+Claude Code changelog, GitHub releases for Claude Code and Codex (stable releases only —
+never an alpha), and the Supabase changelog with each entry's full text followed up.
+
+Run it twice in a row and the second run reports nothing. That is the whole design goal.
+
+## The rule that keeps it honest
+
+The collector never summarises and never calls a model. Everything it finds becomes a
+numbered line on a fact sheet. Everything written later — every brief bullet, every alert,
+every guide edit — must point at one of those numbers. A sentence that cannot cite a fact
+line does not get written.

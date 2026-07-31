@@ -1,0 +1,11 @@
+# Everything the collector accumulates at runtime. Regenerable, sometimes large,
+# and never worth a merge conflict.
+data/
+
+# Deliverables that ARE committed live in guides/ and digests/ — not here.
+
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log

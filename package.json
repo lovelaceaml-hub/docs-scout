@@ -1,0 +1,14 @@
+{
+  "name": "docs-scout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Watches the official docs, changelogs and academies behind Anthony's stack, plus the wider AI world, and writes plain-language briefs and living guides.",
+  "scripts": {
+    "daily": "node collector/main.mjs --mode daily",
+    "daily:dry": "node collector/main.mjs --mode daily --dry-run",
+    "weekly": "node collector/main.mjs --mode weekly",
+    "weekly:dry": "node collector/main.mjs --mode weekly --dry-run",
+    "test": "node --test 'tests/*.test.mjs'"
+  }
+}
