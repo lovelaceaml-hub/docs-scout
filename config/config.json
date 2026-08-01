@@ -101,7 +101,8 @@
     "_comment": "How scripts/build-guide.mjs turns a corpus into a living guide. The map pass runs on Antigravity because the plan measured it best for read-a-lot-say-a-little work and it is billed separately; it is also the least reliable leg, so every chunk falls back to Claude on its own. The reduce pass is one opus call — the guide is a one-time build, not a scheduled job.",
     "chunkBytes": 180000,
     "_chunkBytes_note": "The plan said 400–500KB. Measured 2026-07-31: `agy` SILENTLY TRUNCATES a prompt somewhere between 200KB and 300KB — it answers about the part it received, with no error. 180KB is comfortably inside what was proven to arrive whole, and the chunk tag in build-guide.mjs catches it anyway if that ceiling ever moves.",
-    "map": { "provider": "antigravity", "model": "match:3.1+pro+low", "timeoutMs": 900000, "maxPracticesPerChunk": 14 },
+    "map": { "provider": "antigravity", "model": "match:3.1+pro+low", "timeoutMs": 240000, "maxPracticesPerChunk": 14 },
+    "_map_timeout_note": "240s, not the 900s the fallback legs get. A healthy Antigravity chunk answers in 60–100s, so anything past four minutes is a hang, not slow thinking. Measured 2026-07-31: one chunk of the Claude Code build cost 991s because a hung call sat on a 15-minute timeout before the retry. It also returned RESOURCE_EXHAUSTED (429) twice in the same run, at roughly the volume personal-plaud measured (~80 calls in an afternoon) — both recovered on retry. Fall through sooner; the other two legs are there for this.",
     "mapFallbacks": [
       { "provider": "codex", "model": "gpt-5.6-terra", "timeoutMs": 900000 },
       { "provider": "claude", "model": "sonnet", "timeoutMs": 900000 }
