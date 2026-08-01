@@ -547,6 +547,16 @@ test("a flag glued to a value is fixed when the FLAG is real, even if the whole 
   assert.deepEqual(fixes, [{ from: "claude --plugin-dir./path/to/plugin", to: "claude --plugin-dir ./path/to/plugin" }]);
 });
 
+// A guide shipped `[ "$CLAUDE_CODE_REMOTE"!= "true" ]`. The missing space makes
+// `test` report "unary operator expected" and return false, so the guard never
+// fires and the cloud-only install it was fencing off runs on his laptop.
+test("a comparison glued to its operands is repaired, because in shell that inverts a guard", () => {
+  const corpus = 'Guard it: if [ "$CLAUDE_CODE_REMOTE" != "true" ]; then exit 0; fi';
+  const { markdown, fixes } = repairSnippets('- guard with `[ "$CLAUDE_CODE_REMOTE"!= "true" ]` [c1]', corpus);
+  assert.match(markdown, /\[ "\$CLAUDE_CODE_REMOTE" != "true" \]/);
+  assert.equal(fixes.length, 1);
+});
+
 test("an invented flag is left alone rather than tidied into something plausible", () => {
   const corpus = "Load a plugin from disk with `--plugin-dir`.";
   const { markdown, fixes } = repairSnippets("- run `claude --made-up-flag./path` [c1]", corpus);

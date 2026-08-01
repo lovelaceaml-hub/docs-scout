@@ -844,7 +844,11 @@ function linkLabel(c) {
  * so it can be read.
  */
 const SNIPPET = /`([^`\n]{4,120})`/g;
-const LOOKS_LIKE_CODE = /^[-$]|--|\s=\s|\/|\.(toml|json|md|mjs|sh)\b|^\w+\.\w+/;
+// `!=` and `==` earn their place here: a guide shipped
+// `[ "$CLAUDE_CODE_REMOTE"!= "true" ]`, where the missing space makes the test
+// fail with "unary operator expected" and the guard never fires — so the very
+// command it was written to fence off runs anyway.
+const LOOKS_LIKE_CODE = /^[-$]|--|\s=\s|[!=]=|\/|\.(toml|json|md|mjs|sh)\b|^\w+\.\w+/;
 
 export function unverifiedSnippets(markdown, corpusText) {
   const out = [];
@@ -876,6 +880,10 @@ const REPAIRS = [
   [/(--[a-z][\w-]*)(?=[./~"'])/g, "$1 "],
   [/(--[a-z][\w-]*)(?=[A-Za-z]+\/)/g, "$1 "],
   [/([\w.\]]+)=(["'\w[])/g, "$1 = $2"],
+  // A comparison glued to either side. In shell this is not a style problem:
+  // `[ "$X"!= "y" ]` passes `test` two arguments where it expects an operator,
+  // so it reports an error, returns false, and the guarded branch runs anyway.
+  [/(["'\w\])])\s*(!=|==)\s*(["'\w])/g, "$1 $2 $3"],
 ];
 
 /**
