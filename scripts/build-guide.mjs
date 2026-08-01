@@ -353,6 +353,7 @@ export function detectSurface(page) {
     /* an academy page or a malformed url — fall through to the text scan */
   }
   if (segs.includes("enterprise") || segs.some((s) => s.startsWith("administration"))) return "admin only";
+  if (segs.includes("agent-sdk") || segs.includes("sdk")) return "SDK";
   if (segs.includes("cloud")) return "cloud";
   if (segs.includes("app")) return "desktop app";
   if (segs.includes("ide")) return "IDE extension";
@@ -365,8 +366,23 @@ export function detectSurface(page) {
   return null;
 }
 
-/** A surface Anthony cannot reach at all — he has no workspace and no admin console. */
-export const UNREACHABLE_SURFACE = "admin only";
+/**
+ * Surfaces Anthony does not work on, whose pages are left out of a guide.
+ *
+ * "admin only" — he has no workspace and no admin console, so those pages
+ * describe buttons he cannot press.
+ *
+ * "SDK" — he does not write code by hand and does not build applications on the
+ * Agent SDK. This one was found by the independent reviewer and it was not a
+ * matter of taste: the Claude Code corpus carries both `docs/en/agent-sdk/*`
+ * and `docs/en/*` for the same subjects, the map pass drew from whichever it
+ * met first, and **four of the guide's five worst factual errors traced to an
+ * SDK page being read where a CLI page existed** — including one that would
+ * have left him in the most permissive edit mode believing he was in plan mode.
+ * The CLI page always exists for anything he can act on, so dropping the SDK
+ * set costs nothing and removes the whole class of error.
+ */
+export const SURFACES_HE_DOES_NOT_USE = ["admin only", "SDK"];
 
 // ------------------------------------------------------- courses, in code
 
@@ -515,9 +531,20 @@ const normTitle = (s) =>
  */
 export function mergeCandidates(all, pagesByNumber, { max = 150, maxChars = 700 } = {}) {
   const byTitle = new Map();
+  let orphaned = 0;
   for (const p of all) {
     const key = normTitle(p.title);
     if (!key) continue;
+    // A finding about a page this guide does not draw from is dropped, not
+    // quietly stripped of its link. This is what carries the surface exclusions
+    // through a cached map pass: the pages were read before the exclusion
+    // existed, and their findings must not survive it. A candidate with no
+    // source also cannot satisfy the citation contract, so it could only ever
+    // have become an unlinked bullet.
+    if (!pagesByNumber.has(p.page)) {
+      orphaned += 1;
+      continue;
+    }
     const prev = byTitle.get(key);
     if (!prev) {
       byTitle.set(key, p);
@@ -581,6 +608,7 @@ export function mergeCandidates(all, pagesByNumber, { max = 150, maxChars = 700 
       };
     }),
     droppedForCap: Math.max(total - kept.length, 0),
+    orphaned,
   };
 }
 
@@ -640,6 +668,9 @@ ACCURACY RULES — these are where a guide goes wrong, so read them twice
 - NEVER WRITE "THE ONLY WAY" unless a finding says it in those words. Same for "always", "never", "all".
 - A DATED CHANGE IS NEVER CUT. If a finding gives a date on which something is removed, retired, deprecated or changes price, it gets its own bullet with that date, even if it seems unlikely to matter. Everything else here is optional reading; that is not.
 - DO NOT INVENT PRECISION. No number, multiplier, version or default a finding did not give. If two findings give different numbers for different things, do not merge them into one figure.
+- WHEN A FINDING LISTS WHAT SOMETHING AUTO-APPROVES, DELETES OR OVERWRITES, KEEP THE WHOLE LIST — and if you must shorten it, keep the DESTRUCTIVE entries and drop the harmless ones. Reporting "auto-approves mkdir and mv" from a list that also contained rm and rmdir tells him a mode is safe when it is not. Same for anything that removes files, force-pushes, or bypasses a prompt.
+- IF A KEY COMBINATION CYCLES OR TOGGLES, SAY SO AND SAY WHERE IT LANDS FIRST. "Press X to enter <safe mode>" is wrong when X cycles through a permissive mode on the way, and would leave him acting in the wrong one.
+- NEVER SAY "SILENTLY" unless a finding says the tool gives no indication. Guessing that a failure is silent sends him looking for an invisible cause.
 - COPY COMMANDS EXACTLY as the finding writes them, including every space. A reader will paste them.
 - LEAVE OUT ANYTHING NEEDING AN ADMIN CONSOLE, a workspace owner, a team plan or a managed policy file. He is one person with a personal subscription; those bullets are slots taken from things he could act on.
 
@@ -847,17 +878,44 @@ const REPAIRS = [
   [/([\w.\]]+)=(["'\w[])/g, "$1 = $2"],
 ];
 
+/**
+ * A flag glued to a value the docs never spell out.
+ *
+ * `claude --plugin-dir./path/to/plugin` survived the whole-snippet check
+ * because the docs mention `--plugin-dir` but never with an example path, so
+ * there was no verbatim string to match against. The flag is still real and a
+ * flag is still always separated from its value — that is CLI syntax, not a
+ * guess — so the check moves down a level: verify the FLAG exists in the docs
+ * as its own token, then put the space back.
+ */
+const GLUED_FLAG = /(--[a-z][\w-]*)(?=[./~])/;
+
+function flagIsReal(flag, corpusText) {
+  return new RegExp(`${flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\`,.)=]`).test(corpusText);
+}
+
 export function repairSnippets(markdown, corpusText) {
   const fixes = [];
   let out = String(markdown || "");
   for (const snippet of unverifiedSnippets(out, corpusText)) {
+    let candidate = null;
     for (const [re, to] of REPAIRS) {
-      const candidate = snippet.replace(re, to).replace(/\s{2,}/g, " ").trim();
-      if (candidate === snippet || !corpusText.includes(candidate)) continue;
-      out = out.split(`\`${snippet}\``).join(`\`${candidate}\``);
-      fixes.push({ from: snippet, to: candidate });
-      break;
+      const tried = snippet.replace(re, to).replace(/\s{2,}/g, " ").trim();
+      if (tried !== snippet && corpusText.includes(tried)) {
+        candidate = tried;
+        break;
+      }
     }
+    // Second chance: the whole command is not in the docs, but the flag is.
+    if (!candidate) {
+      const glued = GLUED_FLAG.exec(snippet);
+      if (glued && flagIsReal(glued[1], corpusText)) {
+        candidate = snippet.replace(GLUED_FLAG, "$1 ").replace(/\s{2,}/g, " ").trim();
+      }
+    }
+    if (!candidate || candidate === snippet) continue;
+    out = out.split(`\`${snippet}\``).join(`\`${candidate}\``);
+    fixes.push({ from: snippet, to: candidate });
   }
   return { markdown: out, fixes };
 }
@@ -889,6 +947,67 @@ export function offlineSections(candidates) {
   return out;
 }
 
+/**
+ * Read every chunk, reusing whatever an earlier run already answered.
+ *
+ * THE CACHE IS KEYED BY WHICH PAGES WERE READ, NOT BY POSITION. It used to be
+ * `map-01.json`, `map-02.json`… by chunk index, which is only correct while the
+ * page set never changes. Excluding 33 Agent-SDK pages took Claude Code from 42
+ * chunks to 37 — and an index-keyed resume would have loaded the first 37 files
+ * and silently thrown away the findings in the last five, which were about real
+ * pages. Nothing downstream could have noticed: the guide would simply have been
+ * missing whatever those pages documented.
+ *
+ * So every cached answer records the page numbers it covers, a chunk is skipped
+ * only when all of its pages are already covered, and new answers are named by
+ * content. Findings about a page no longer included are dropped in
+ * mergeCandidates, which is also what carries a new exclusion through an old
+ * cache without re-reading anything.
+ */
+export async function resumeMap({ buildDir, chunks, label, cfg, log = () => {}, runners = {}, resume = true }) {
+  const practicesFor = [];
+  const mappedBy = {};
+  const cached = [];
+
+  if (resume && fs.existsSync(buildDir)) {
+    for (const f of fs.readdirSync(buildDir).filter((n) => /^map-.*\.json$/.test(n))) {
+      try {
+        const c = JSON.parse(fs.readFileSync(path.join(buildDir, f), "utf8"));
+        if (Array.isArray(c.pages) && Array.isArray(c.practices)) cached.push(c);
+      } catch {
+        /* a half-written cache file is not worth failing a whole build over */
+      }
+    }
+  }
+
+  const covered = new Set(cached.flatMap((c) => c.pages));
+  for (const c of cached) {
+    practicesFor.push(...c.practices);
+    mappedBy[c.by || "cache"] = (mappedBy[c.by || "cache"] || 0) + 1;
+  }
+  if (cached.length) log(`  reusing ${cached.length} cached chunk answer(s) covering ${covered.size} page(s)`);
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    if (chunks[i].every((p) => covered.has(p.n))) continue;
+    const started = Date.now();
+    const res = await mapChunk({ chunk: chunks[i], label, cfg, log, runners });
+    const pageNumbers = chunks[i].map((p) => p.n);
+    fs.mkdirSync(buildDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(buildDir, `map-${chunkTag(chunks[i])}.json`),
+      `${JSON.stringify({ ...res, pages: pageNumbers }, null, 2)}\n`,
+    );
+    for (const n of pageNumbers) covered.add(n);
+    practicesFor.push(...res.practices);
+    if (res.by) mappedBy[res.by] = (mappedBy[res.by] || 0) + 1;
+    log(
+      `  chunk ${i + 1}/${chunks.length}: ${res.practices.length} practice(s)` +
+        `${res.by ? ` via ${res.by}` : " — BOTH LEGS FAILED"} (${Math.round((Date.now() - started) / 1000)}s)`,
+    );
+  }
+  return { practicesFor, mappedBy };
+}
+
 // -------------------------------------------------------------------- the build
 
 export async function buildGuide({
@@ -917,8 +1036,8 @@ export async function buildGuide({
   // an admin console, policy files a workspace owner distributes — and the first
   // build spent bullets in his most actionable section on two of them.
   for (const p of kept) p.surface = detectSurface(p);
-  const pages = kept.filter((p) => p.surface !== UNREACHABLE_SURFACE);
-  const unreachable = kept.length - pages.length;
+  const pages = kept.filter((p) => !SURFACES_HE_DOES_NOT_USE.includes(p.surface));
+  const leftOut = kept.length - pages.length;
   const pagesByNumber = new Map(pages.map((p) => [p.n, p]));
 
   const chunks = chunkPages(pages, { chunkBytes: cfg.chunkBytes ?? 400000 });
@@ -927,7 +1046,7 @@ export async function buildGuide({
   log(
     `${product}: ${pages.length} page(s), ${totalKb} KB, ${used.length} chunk(s)` +
       (skipped ? `; ${skipped} skipped by guideSkipPattern` : "") +
-      (unreachable ? `; ${unreachable} admin-console page(s) left out — he has no workspace or admin console` : ""),
+      (leftOut ? `; ${leftOut} page(s) left out as admin-console or Agent-SDK material` : ""),
   );
 
   // --- map -----------------------------------------------------------------
@@ -936,25 +1055,22 @@ export async function buildGuide({
   const all = [];
   const mappedBy = {};
 
-  for (let i = 0; i < used.length; i += 1) {
-    const cacheFile = path.join(buildDir, `map-${String(i + 1).padStart(2, "0")}.json`);
-    if (resume && fs.existsSync(cacheFile)) {
-      const cached = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
-      all.push(...cached.practices);
-      mappedBy[cached.by || "cache"] = (mappedBy[cached.by || "cache"] || 0) + 1;
-      log(`  chunk ${i + 1}/${used.length}: ${cached.practices.length} practice(s) (cached)`);
-      continue;
-    }
-    const started = Date.now();
-    const res = await mapChunk({ chunk: used[i], label: corpusCfg.label, cfg, log, runners });
-    fs.writeFileSync(cacheFile, `${JSON.stringify({ ...res, pages: used[i].map((p) => p.n) }, null, 2)}\n`);
-    all.push(...res.practices);
-    if (res.by) mappedBy[res.by] = (mappedBy[res.by] || 0) + 1;
-    log(
-      `  chunk ${i + 1}/${used.length}: ${res.practices.length} practice(s)` +
-        `${res.by ? ` via ${res.by}` : " — BOTH LEGS FAILED"} (${Math.round((Date.now() - started) / 1000)}s)`,
-    );
-  }
+  // THE CACHE IS KEYED BY WHICH PAGES WERE READ, NOT BY POSITION.
+  //
+  // It used to be `map-01.json`, `map-02.json`… by chunk index, which is only
+  // correct while the page set never changes. Excluding 33 Agent-SDK pages took
+  // Claude Code from 42 chunks to 37 — and an index-keyed resume would have
+  // loaded the first 37 files and silently thrown away the findings in the last
+  // five, which were about real pages. Nothing downstream could have noticed:
+  // the guide would simply have been missing whatever those pages documented.
+  //
+  // So every cached answer records the page numbers it covers, a chunk is
+  // skipped only when every one of its pages is already covered, and new files
+  // are named by content. Findings about a page that is no longer included are
+  // dropped later, in mergeCandidates.
+  const mapped = await resumeMap({ buildDir, chunks: used, label: corpusCfg.label, cfg, log, runners, resume });
+  all.push(...mapped.practicesFor);
+  Object.assign(mappedBy, mapped.mappedBy);
 
   const courses = courseCandidates(pages);
   if (courses.length) log(`courses: ${courses.length} archived course(s) added as candidates directly`);
@@ -964,13 +1080,14 @@ export async function buildGuide({
   if (dated.length) log(`dated changes: ${dated.length} found in the corpus by date, not left to the map pass`);
   all.push(...dated);
 
-  const { candidates, droppedForCap } = mergeCandidates(all, pagesByNumber, {
+  const { candidates, droppedForCap, orphaned } = mergeCandidates(all, pagesByNumber, {
     max: cfg.maxCandidates ?? 150,
     maxChars: cfg.maxCandidateChars ?? 700,
   });
   log(
     `map: ${all.length} raw → ${candidates.length} candidate(s)` +
       (droppedForCap ? ` (${droppedForCap} over the cap were dropped)` : "") +
+      (orphaned ? ` (${orphaned} from left-out pages were dropped)` : "") +
       ` [${Object.entries(mappedBy).map(([k, v]) => `${v} via ${k}`).join(", ") || "none"}]`,
   );
   if (candidates.length === 0) throw new Error("the map pass produced nothing — nothing to write a guide from");

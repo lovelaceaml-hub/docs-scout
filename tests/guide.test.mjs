@@ -23,6 +23,7 @@ import {
   sanitisePractices,
   mergeCandidates,
   mapChunk,
+  resumeMap,
   splitByHeading,
   enforceCitations,
   appendSourceLinks,
@@ -36,6 +37,7 @@ import {
   repairSnippets,
   localDate,
   detectSurface,
+  SURFACES_HE_DOES_NOT_USE,
   prefixSurface,
   unverifiedSnippets,
   humanUrl,
@@ -427,6 +429,80 @@ test("a page's surface comes from its own URL", () => {
   assert.equal(at("/codex/hooks.md"), null, "no claim is better than a guessed one");
 });
 
+// The reviewer traced four of the Claude Code guide's five worst errors to an
+// Agent SDK page being read where a CLI page existed.
+// Excluding the SDK pages took Claude Code from 42 chunks to 37. An
+// index-keyed cache would have loaded map-01..37 and thrown away five chunks'
+// findings about real pages, with nothing downstream able to notice.
+test("resuming after the page set changes keeps every cached finding and re-reads only what is missing", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "guide-cache-"));
+  const buildDir = path.join(dir, "guide-build", "demo");
+  fs.mkdirSync(buildDir, { recursive: true });
+  // Two answers from an earlier run, when the corpus was larger.
+  fs.writeFileSync(
+    path.join(buildDir, "map-01.json"),
+    JSON.stringify({ pages: [1, 2], by: "antigravity", practices: [{ page: 1, topic: "daily-use", title: "From page one", what: "x", why: "", relevance: "core" }] }),
+  );
+  fs.writeFileSync(
+    path.join(buildDir, "map-02.json"),
+    JSON.stringify({ pages: [3], by: "antigravity", practices: [{ page: 3, topic: "cost", title: "From the last chunk", what: "y", why: "", relevance: "core" }] }),
+  );
+
+  const seen = [];
+  const runners = {
+    antigravity: async () => {
+      throw new AiError("not used here");
+    },
+    codex: async () => {
+      throw new AiError("not used here");
+    },
+    claude: async () => {
+      seen.push("called");
+      return JSON.stringify({
+        tag: chunkTag([{ n: 4 }]),
+        practices: [{ page: 4, topic: "safety", title: "Newly read", what: "z", why: "", relevance: "core" }],
+      });
+    },
+  };
+
+  // Page 4 is new; pages 1-3 are already covered even though the chunking differs.
+  const chunks = [
+    [{ n: 1, kind: "docs", title: "A", url: "https://x/a.md", text: "a" }, { n: 3, kind: "docs", title: "C", url: "https://x/c.md", text: "c" }],
+    [{ n: 4, kind: "docs", title: "D", url: "https://x/d.md", text: "d" }],
+  ];
+  const cfg = { map: { provider: "antigravity", model: "match:x" }, mapFallbacks: [{ provider: "codex", model: "t" }, { provider: "claude", model: "sonnet" }] };
+  const { practicesFor } = await resumeMap({ buildDir, chunks, label: "Demo", cfg, runners, log: () => {} });
+  const titles = practicesFor.map((p) => p.title).sort();
+  assert.deepEqual(titles, ["From page one", "From the last chunk", "Newly read"]);
+  assert.equal(seen.length, 1, "only the chunk with an unread page was sent to a model");
+  // The new answer is stored under a content-derived name, not the next index.
+  const files = fs.readdirSync(buildDir).sort();
+  assert.equal(files.length, 3);
+  assert.ok(files.some((f) => f === `map-${chunkTag(chunks[1])}.json`));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("Agent SDK pages are a surface he does not work on", () => {
+  assert.equal(detectSurface({ url: "https://code.claude.com/docs/en/agent-sdk/permissions.md" }), "SDK");
+  assert.equal(detectSurface({ url: "https://code.claude.com/docs/en/permissions.md" }), null);
+  assert.ok(SURFACES_HE_DOES_NOT_USE.includes("SDK"));
+  assert.ok(SURFACES_HE_DOES_NOT_USE.includes("admin only"));
+});
+
+// This is what carries a surface exclusion through a map pass that ran before
+// the exclusion existed — the pages were read, their findings must not survive.
+test("a finding about a page the guide no longer draws from is dropped, not left unlinked", () => {
+  const pages = new Map([[1, { n: 1, kind: "docs", title: "Permissions", url: "https://x/permissions.md" }]]);
+  const findings = [
+    { page: 1, topic: "safety", title: "Deny rules win", what: "They override allow.", why: "", relevance: "core" },
+    { page: 99, topic: "safety", title: "SDK only thing", what: "settingSources: []", why: "", relevance: "core" },
+  ];
+  const { candidates, orphaned } = mergeCandidates(findings, pages);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].title, "Deny rules win");
+  assert.equal(orphaned, 1);
+});
+
 test("a page with no telling URL is read for the docs' own words", () => {
   const url = "https://developers.openai.com/codex/environments/git-worktrees.md";
   assert.equal(detectSurface({ url, text: "Worktrees are available only in Codex in the ChatGPT desktop app." }), "desktop app");
@@ -460,6 +536,22 @@ test("a command that is not verbatim in the docs is reported", () => {
     corpus,
   );
   assert.deepEqual(found, ["--output-schema./schema.json"]);
+});
+
+// `claude --plugin-dir./path/to/plugin` — the docs name the flag but never
+// show it with a path, so there is no verbatim string to repair against.
+test("a flag glued to a value is fixed when the FLAG is real, even if the whole command is not in the docs", () => {
+  const corpus = "Load a plugin from disk with `--plugin-dir`. See also --settings and --verbose.";
+  const { markdown, fixes } = repairSnippets("- run `claude --plugin-dir./path/to/plugin` [c1]", corpus);
+  assert.match(markdown, /`claude --plugin-dir \.\/path\/to\/plugin`/);
+  assert.deepEqual(fixes, [{ from: "claude --plugin-dir./path/to/plugin", to: "claude --plugin-dir ./path/to/plugin" }]);
+});
+
+test("an invented flag is left alone rather than tidied into something plausible", () => {
+  const corpus = "Load a plugin from disk with `--plugin-dir`.";
+  const { markdown, fixes } = repairSnippets("- run `claude --made-up-flag./path` [c1]", corpus);
+  assert.match(markdown, /`claude --made-up-flag\.\/path`/, "untouched");
+  assert.deepEqual(fixes, []);
 });
 
 test("ordinary prose in backticks is not treated as a command", () => {
