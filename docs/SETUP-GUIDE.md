@@ -121,13 +121,31 @@ node scripts/build-guide.mjs --product claude-code     # read it and write guide
 | `build-guide --no-resume` | ignore the cached reading pass and redo it |
 
 **The reading pass is cached and resumable.** Each chunk's findings are written to
-`data/guide-build/<product>/map-NN.json` as they arrive, so a run interrupted at chunk 30 of
-42 picks up at 31. Delete that folder (or pass `--no-resume`) to genuinely start over.
+`data/guide-build/<product>/map-<tag>.json` as they arrive, so an interrupted run picks up
+where it stopped rather than paying for the whole read again. The file name comes from the
+pages that answer covers, not from its position in the run — so if the page set changes, a
+resume still reuses every answer that is still about pages the guide uses, and re-reads only
+what is genuinely new. Delete the folder (or pass `--no-resume`) to start over.
 
-Timings measured 2026-07-31: Claude Code is 174 documentation pages plus 22 academy courses,
-about 6.3 MB after the changelog is skipped, which is 42 chunks and roughly 50 minutes of
-reading. Codex is 132 pages plus 12 courses, 9 chunks, about 12 minutes. The Opus pass that
-writes the guide is one call of a few minutes.
+Timings measured 2026-07-31/08-01: Claude Code is 162 usable documentation pages plus 22
+academy courses (33 Agent-SDK and admin pages are left out; see below), which is 35 chunks
+and roughly 45 minutes of reading. Codex is 116 pages plus 12 courses, 9 chunks, about 12
+minutes. The Opus pass that writes the guide is one call of about three minutes.
+
+**Some pages are deliberately left out.** Anything under an `/enterprise/` or admin path —
+Anthony has one personal subscription and no admin console — and anything under
+`agent-sdk`, which is for people writing applications against the SDK rather than driving
+the tool. The run prints how many were left out. This is not tidiness: the Claude Code docs
+carry both an SDK and a CLI page for the same subjects, and reading the wrong one produced
+four wrong facts in the first build, including one that would have put you in the mode that
+auto-approves `rm` while telling you nothing could be modified.
+
+**Every command in a finished guide is checked against the documentation it came from.**
+Anything not appearing there verbatim is listed in
+`data/guide-build/<product>/unverified-snippets.txt`, and a command with a space missing is
+repaired automatically — but only when the repaired version appears in the docs, so the
+check can never invent one. Placeholders the guide made up to explain a command (`codex mcp
+add <name>`) stay on the list and are normal; the file says what to look for.
 
 **Three models, in a fixed order.** Each chunk goes to Antigravity (`gemini-3.1-pro-low`)
 first, then Codex Terra, then Claude Sonnet — whichever answers first wins, per chunk, so
