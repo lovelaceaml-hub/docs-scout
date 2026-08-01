@@ -540,8 +540,87 @@ things this section added to `writer/ai.mjs` to make that work:
   leg; optional fields come back as empty strings and `sanitisePractices()` treats the two
   the same.
 
-Each chunk's findings are cached to `data/guide-build/<product>/map-NN.json` as they arrive,
-so a run interrupted at chunk 30 of 42 resumes at 31 rather than spending an hour again.
+Each chunk's findings are cached to disk as they arrive, so a run interrupted at chunk 30 of
+42 resumes rather than spending an hour again. That mattered twice in one night: Antigravity
+returned `RESOURCE_EXHAUSTED` partway through the Claude Code read, and later the whole
+process was killed while 38 of 42 chunks were done. Both times the work already paid for
+survived. Its timeout is 240 seconds, not the 900 the fallback legs get — a healthy chunk
+answers in 60–100 seconds, and one hung call cost 991 seconds sitting on the full 15-minute
+timeout before the retry. Fall through sooner; the other two legs exist for this.
+
+### The cache is keyed by which pages were read, not by position
+
+It was `map-01.json`, `map-02.json`… by chunk index, which is only correct while the page set
+never changes. Then the Agent SDK pages were excluded (below), Claude Code went from 42
+chunks to 37, and an index-keyed resume would have loaded the first 37 files and **silently
+thrown away the findings in the last five** — which were about real pages. Nothing
+downstream could have noticed: the guide would simply have been missing whatever those pages
+documented. No error, no warning, just a quieter guide.
+
+So every cached answer records the page numbers it covers, a chunk is skipped only when all
+of its pages are already covered, and new answers are named by content. A finding about a
+page the guide no longer draws from is dropped in `mergeCandidates()` rather than left as an
+unlinked bullet — which is also how a new exclusion reaches an old cache without re-reading
+anything. On the rebuild after the exclusion: 42 cached answers reused, 0 chunks re-read, 74
+candidates dropped.
+
+The general lesson, and it is not only about this file: **a cache keyed by position is a bug
+waiting for its input to change.** Key it by what it actually describes.
+
+### Pages he cannot act on are left out, and that fixed four errors at once
+
+`detectSurface()` works out from a page's URL and its own sentences whether it is about the
+CLI, the desktop app, the cloud, an IDE, an admin console or an SDK. Two of those are left
+out of a guide entirely:
+
+- **admin console** — he has one personal subscription, no workspace, no admin console.
+  Fifteen of Codex's 132 pages sit under `/enterprise/`, and two of them had taken bullets in
+  the section he would actually act on.
+- **Agent SDK** — he does not write code by hand and does not build applications on the SDK.
+  This one came from the independent reviewer and it was not a matter of taste. The Claude
+  Code corpus carries both `docs/en/agent-sdk/*` and `docs/en/*` for the same subjects, the
+  map pass drew from whichever it met first, and **four of the guide's five worst factual
+  errors traced to an SDK page being read where a CLI page existed** — including one that
+  would have told Anthony that Shift+Tab enters plan mode, when it cycles into accept-edits
+  first, the mode that auto-approves `rm`. The CLI page always exists for anything he can
+  act on, so dropping those 33 pages costs nothing and removes the whole class of error.
+
+Where a surface is worth naming rather than hiding, it is printed on the bullet — *(desktop
+app)*, *(cloud)* — attached in code from the bullet's own citations, and only when every
+source it cites agrees. A bullet drawn from a CLI page and a desktop page is about both, and
+a badge claiming otherwise would be worse than no badge.
+
+### Courses and dated cutoffs are lifted out in code, because the map pass missed both
+
+The first real build returned **zero** course items from twelve archived course pages, and
+missed an August 31 model retirement one month away. Neither was the model being careless: a
+course landing page is not documentation, and a prompt asking for "practices and gotchas"
+correctly finds none on a page that is a title, a blurb and a syllabus.
+
+Both are now built from the corpus directly and handed to the write-up pass as candidates it
+must consider. `courseCandidates()` reads the academy pages; `datedChangeCandidates()` scans
+every page for a going-away word and a date **in the same sentence**, and keeps only dates
+still ahead of us — "the context-1m beta is retired as of April 30, 2026" is history, not a
+warning. Section 6 settled this for the briefs ("dated changes are the one thing that can
+never be cut") and it holds here: everything else in a guide is optional reading.
+
+### Every command is checked against the docs, and a mangled one is repaired
+
+The first build shipped `--output-schema./schema.json`. The docs say `--output-schema
+./schema.json`. A reader copies that and it does not run, and no amount of "copy commands
+exactly" in a prompt catches a dropped space — the same guide reproduced it after being told.
+
+So every backticked command in a finished guide is compared against the corpus text it was
+written from, anything not verbatim is listed next to the build, and a small set of spacing
+repairs is tried. A repair is applied **only when the result appears in the docs**, so it can
+never invent a command. When the whole command is not in the docs — `claude
+--plugin-dir./path/to/plugin`, where the flag is real but the example path is the model's
+own — the check drops to the flag: if the docs carry `--plugin-dir` as its own token, the
+space goes back, because a flag is always separated from its value. That is CLI syntax, not
+a guess. An invented flag is left alone and stays on the report.
+
+Placeholders and shortcuts stay on that report and that is correct — `codex mcp add <name>`
+and `Cmd/Ctrl+G` are the guide explaining itself, not errors. The report says which is which.
 
 ### The cap that would have deleted the two sections he asked for
 
@@ -580,6 +659,28 @@ loudly and is left untouched rather than spliced blind. A section with nothing t
 **omitted from the file** (an empty heading is noise, the same rule the briefs follow) but
 stays in the `.map.json` with `present: false` and its position, so the updater knows
 exactly where to insert it the day there is something to file.
+
+### The independent reviewer earned its place, twice
+
+Section 6's build log said not to skip the fresh-eyes agent in Sections 7 and 8. Both guides
+got one — a separate Opus agent, given a different rubric from the one that wrote them, told
+to grep the corpus and argue against the guide.
+
+It found things three careful readings had not. On Codex: a credit multiplier attached to the
+wrong feature, an "or" where the docs say two settings are both required, "silently rerouted"
+where the docs say the CLI shows a notice, and a wrong menu name. On Claude Code: the
+Shift+Tab error above, a list of what accept-edits auto-approves that kept `mkdir` and `mv`
+and dropped `rm` and `rmdir`, a memory file path that does not exist, and a $15–25 cost
+warning on a Team-and-Enterprise product while the feature that actually bills him carried
+none.
+
+**Every accepted finding became a rule or a pass, never "be more careful".** The prompts now
+say: keep every qualifier; never invert a default; keep the destructive entries when
+shortening a list; say so when a key combination cycles, and say where it lands first; never
+write "silently" unless a page says the tool gives no indication; never merge two numbers
+into one claim. The rest became the code above. That is the whole point of running the
+reviewer this early — the same rules protect Section 8's three remaining guides, which
+nobody will read as closely.
 
 ### The offline guide is not a stub
 
