@@ -39,6 +39,79 @@
     }
   },
 
+  "archive": {
+    "_comment": "What archive/pull-docs.mjs downloads. Deliberately SEPARATE from sources.docs-pages even though both start at an llms.txt: the watcher polls a rotating slice to spot changes, this pulls everything once to build a guide from. Mixing them would mean one knob doing two jobs.",
+    "corpora": [
+      {
+        "id": "claude-code",
+        "label": "Claude Code",
+        "url": "https://code.claude.com/docs/llms.txt",
+        "guide": "guides/claude-code.md",
+        "guideSkipPattern": "^changelog$",
+        "_guideSkip_note": "The corpus keeps the changelog (Section 9 archives everything); the GUIDE build skips it. It is 493KB of release notes — a whole map chunk spent on 'fixed a crash in 2.1.84', and the guide's own 'What changed' log is about edits to the guide, not the product.",
+        "academy": {
+          "label": "Anthropic Academy",
+          "url": "https://anthropic.skilljar.com/",
+          "include": "^https://anthropic\\.skilljar\\.com/(?:path/)?[a-z0-9][a-z0-9-]{4,}$",
+          "exclude": "/(auth|domain|search|certification-faq|privacy|terms)\\b",
+          "maxItems": 30,
+          "maxTextChars": 20000
+        }
+      },
+      {
+        "id": "codex",
+        "label": "Codex",
+        "url": "https://developers.openai.com/llms.txt",
+        "guide": "guides/codex.md",
+        "sectionPrefix": "Codex — ",
+        "_note": "The one index covers several OpenAI products; the em dash in 'Codex — Cli' is theirs. The advertised /codex/llms.txt is a dead redirect.",
+        "academy": {
+          "label": "OpenAI Academy",
+          "listings": [
+            "https://academy.openai.com/en/public/content",
+            "https://academy.openai.com/en/public/events",
+            "https://academy.openai.com/"
+          ],
+          "include": "^https://academy\\.openai\\.com/en/public/(?:videos|events|clubs)/[a-z0-9][a-z0-9-]{4,}$",
+          "_note": "Probed 2026-07-31: the real link shapes are /videos/<slug>, /events/<slug> and /clubs/<slug>. Most of it is general AI-literacy material rather than Codex teaching — the map pass is told what Anthony uses and simply finds little here, which is the honest answer rather than a broken adapter.",
+          "maxItems": 25,
+          "maxTextChars": 20000
+        }
+      },
+      {
+        "id": "vercel",
+        "label": "Vercel",
+        "url": "https://vercel.com/llms.txt",
+        "guide": "guides/vercel.md",
+        "pathPrefix": "/docs",
+        "appendMd": true,
+        "_note": "Section 8 builds this one. Only /docs pages have markdown twins, and a missing one answers 200 + text/markdown + '# Page Not Found'."
+      },
+      {
+        "id": "supabase",
+        "label": "Supabase",
+        "url": "https://supabase.com/llms.txt",
+        "guide": "guides/supabase.md",
+        "_note": "Section 8. The ROOT llms.txt — /docs/llms.txt is a 404."
+      }
+    ]
+  },
+
+  "guides": {
+    "_comment": "How scripts/build-guide.mjs turns a corpus into a living guide. The map pass runs on Antigravity because the plan measured it best for read-a-lot-say-a-little work and it is billed separately; it is also the least reliable leg, so every chunk falls back to Claude on its own. The reduce pass is one opus call — the guide is a one-time build, not a scheduled job.",
+    "chunkBytes": 180000,
+    "_chunkBytes_note": "The plan said 400–500KB. Measured 2026-07-31: `agy` SILENTLY TRUNCATES a prompt somewhere between 200KB and 300KB — it answers about the part it received, with no error. 180KB is comfortably inside what was proven to arrive whole, and the chunk tag in build-guide.mjs catches it anyway if that ceiling ever moves.",
+    "map": { "provider": "antigravity", "model": "match:3.1+pro+low", "timeoutMs": 900000, "maxPracticesPerChunk": 14 },
+    "mapFallbacks": [
+      { "provider": "codex", "model": "gpt-5.6-terra", "timeoutMs": 900000 },
+      { "provider": "claude", "model": "sonnet", "timeoutMs": 900000 }
+    ],
+    "_mapFallbacks_note": "The plan's chain: Antigravity, then Codex Terra once its subscription reset (confirmed live 2026-07-31, and --output-schema really does enforce the JSON), then Claude Sonnet. Each chunk falls through on its own, so one flaky leg costs one chunk's retry rather than the run.",
+    "reduce": { "provider": "claude", "model": "opus", "timeoutMs": 1800000 },
+    "maxCandidates": 150,
+    "maxCandidateChars": 700
+  },
+
   "output": {
     "_comment": "Word copies of the three Sunday briefs, so they open properly in the Google Drive app on his phone. The markdown in digests/ stays the committed source of truth. Section 9 uses this same folder for the content archive.",
     "driveFolder": "/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/Docs Scout"

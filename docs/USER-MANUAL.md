@@ -16,9 +16,11 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Sections 1–6 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
+Sections 1–7 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
 morning at 08:20 and stays silent unless something is genuinely major;
 `com.anthony.docs-scout-weekly` runs **Sunday at 08:40** and writes the three briefs.
+The first two of the five guides are written — [Claude Code](../guides/claude-code.md) and
+[Codex](../guides/codex.md).
 
 ### Sunday morning
 
@@ -212,6 +214,48 @@ your back. One calm poll and it is listening again.
 **The first time it sees a new source it stays silent on purpose.** Announcing 1,180 "new"
 pages on day one would be noise, not news. It records what is there and reports changes
 from the next run.
+
+## The guides
+
+Two are written so far: **[Claude Code](../guides/claude-code.md)** and
+**[Codex](../guides/codex.md)**. Open either one and read it top to bottom — it is written
+for you, not for a programmer, and it explains each term the first time it appears.
+
+Each guide runs in the same order every time, so you always know where to look:
+
+| Section | What is in it |
+|---|---|
+| What this is, in one minute | the shortest true answer |
+| Using it day to day | the habits that make it work |
+| Setup and configuration | the files and settings you set once |
+| Extending it | skills, subagents, plugins, MCP, hooks |
+| Running it without you | headless, scheduled and CI use |
+| Permissions, safety and what it can touch | what it is allowed to do |
+| Cost, limits and models | which model for what, and what it costs |
+| When it goes wrong | the failure modes worth recognising |
+| **Worth adopting (you're not using this yet)** | the section you asked for |
+| Courses worth doing | official courses, and what each covers |
+| Recently noted | things the Sunday run found that do not fit above yet |
+| What changed | a dated log of edits **to this guide** — not product release notes |
+
+**Every line ends with a link to the page it came from.** Those links are attached by the
+program from the finding each line cites, not typed by a model, so a link can never point at
+the wrong page. If a sentence could not point at a real finding, it was deleted before you
+saw it.
+
+A section you do not see is a section that had nothing to say. It is left out rather than
+left empty — the same rule the briefs follow.
+
+To rebuild a guide from scratch:
+
+```bash
+node archive/pull-docs.mjs --product claude-code      # re-download the docs (a few minutes)
+node scripts/build-guide.mjs --product claude-code    # re-read them and rewrite the guide
+```
+
+Add `--preview` to write to `data/guide-preview/` and leave the real guide alone.
+**Rebuilding overwrites your edits**, so from Section 8 onward the Sunday run will change
+one section at a time instead, and git holds every previous version either way.
 
 ## Reading a fact sheet
 

@@ -172,13 +172,95 @@ function explainFailure(stderr) {
 
 // --- model catalogue -------------------------------------------------------
 
-// Hardcoded because neither CLI can enumerate its own models. Antigravity's
-// list is discovered at run time elsewhere in Anthony's projects (`agy
-// models`) — nothing in this section calls antigravity, so that discovery is
-// deliberately not duplicated here; a future section adds it when it is
-// actually needed.
+// Hardcoded because neither CLI can enumerate its own models. Antigravity CAN
+// (`agy models`) and its ids churn, so that one is discovered at run time —
+// see resolveAntigravityModel() below.
 export const CLAUDE_MODELS = ["opus", "fable", "sonnet", "haiku"];
 export const CODEX_MODELS = ["gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.6-terra"];
+
+/**
+ * Antigravity model ids move. personal-plaud hit this and answered it with
+ * CAPABILITY PATTERNS: ask for `match:3.1+pro+low` and take the first listed id
+ * containing all three words, so a rename from gemini-3.1-pro-low to
+ * gemini-3.1-pro-low-002 costs nothing. Same convention here.
+ *
+ * The list is cached on disk because `agy models` pays Google's ~40 second
+ * start-up before it answers, and a guide build asks for the same model a
+ * dozen times.
+ */
+const AGY_MODELS_TIMEOUT_MS = 200000;
+const AGY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+// Measured empty on a real task (personal-plaud, July 2026) — never route to it.
+export const ANTIGRAVITY_DENYLIST = ["gemini-3.5-flash-high"];
+
+function agyCacheFile() {
+  return path.join(os.homedir(), "Library", "Caches", "docs-scout", "agy-models.json");
+}
+
+export async function listAntigravityModels({ refresh = false, now = Date.now() } = {}) {
+  const file = agyCacheFile();
+  if (!refresh) {
+    try {
+      const cached = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(cached.models) && cached.models.length && now - (cached.at || 0) < AGY_CACHE_TTL_MS) {
+        return cached.models;
+      }
+    } catch {
+      /* no cache yet, or it is unreadable — ask the CLI */
+    }
+  }
+  const bin = requireCli("agy");
+  const { code, stdout, stderr, timedOut } = await runChild({
+    bin,
+    args: ["models"],
+    stdinText: "",
+    timeoutMs: AGY_MODELS_TIMEOUT_MS,
+  });
+  if (timedOut) throw new AiError("antigravity", `\`agy models\` timed out after ${AGY_MODELS_TIMEOUT_MS}ms`);
+  if (code !== 0) throw new AiError("antigravity", `\`agy models\` exit ${code}: ${explainFailure(stderr)}`);
+  const models = stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.includes(" "));
+  if (models.length === 0) throw new AiError("antigravity", "`agy models` listed nothing");
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ at: now, models }, null, 2));
+  } catch {
+    // A cache we cannot write is not a reason to fail the call.
+  }
+  return models;
+}
+
+/** `match:3.1+pro+low` → the first listed id containing every word. Plain ids pass through. */
+export function matchAntigravityModel(pattern, models) {
+  const needles = String(pattern)
+    .replace(/^match:/, "")
+    .split("+")
+    .map((n) => n.trim().toLowerCase())
+    .filter(Boolean);
+  const allowed = models.filter((m) => !ANTIGRAVITY_DENYLIST.includes(m));
+  const hit = allowed.find((m) => needles.every((n) => m.toLowerCase().includes(n)));
+  if (!hit) {
+    throw new AiError(
+      "antigravity",
+      `no Antigravity model matches "${needles.join("+")}" — it listed: ${models.join(", ")}`,
+    );
+  }
+  return hit;
+}
+
+export async function resolveAntigravityModel(model, opts = {}) {
+  if (!model) return null;
+  if (!String(model).startsWith("match:")) {
+    if (ANTIGRAVITY_DENYLIST.includes(model)) {
+      throw new AiError("antigravity", `${model} is on this project's denylist — it has returned empty answers`);
+    }
+    return model;
+  }
+  return matchAntigravityModel(model, await listAntigravityModels(opts));
+}
 
 /**
  * Deliberately NOT forgiving: a typo'd model must fail loudly, not silently
@@ -270,6 +352,7 @@ const AGY_ARGV_LIMIT = 700_000;
 /** Headless Antigravity (`agy -p`). --sandbox is deliberate: agy is agentic and can reach for tools. */
 export async function runAntigravity(prompt, { model = null, timeoutMs = 120000 } = {}) {
   const bin = requireCli("agy");
+  const resolved = await resolveAntigravityModel(model);
   if (prompt.length > AGY_ARGV_LIMIT) {
     throw new AiError(
       "antigravity",
@@ -277,7 +360,7 @@ export async function runAntigravity(prompt, { model = null, timeoutMs = 120000 
     );
   }
   const args = ["-p", prompt, "--sandbox"];
-  if (model) args.push("--model", model);
+  if (resolved) args.push("--model", resolved);
   // agy's own wait cap must not outlive ours, or it wins and we hang.
   args.push("--print-timeout", `${Math.max(Math.floor(timeoutMs / 1000) - 5, 30)}s`);
   const { code, stdout, stderr, timedOut } = await runChild({ bin, args, stdinText: "", timeoutMs });

@@ -465,3 +465,124 @@ becomes one numbered fact, that a forced brief failure still saves and still not
 reporting `ok:false`, that a failed Drive copy never stops the ping or the commit, and that
 `--dry-run` leaves the week marker exactly where it was. `tests/delivery.test.mjs` covers the
 Word and git boundaries, including that `git add -A` is never reachable.
+
+## Section 7 — the first two living guides
+
+Two new things: `archive/pull-docs.mjs` (download a whole documentation corpus) and
+`scripts/build-guide.mjs` (read it and write a guide). Plus
+`writer/lib/guideStructure.mjs`, which is where the anchors live, because Section 8's
+weekly updater needs to read them too.
+
+### Why the corpus puller is separate from the docs watcher
+
+Both start at an `llms.txt` index and both end up fetching markdown pages, so it is tempting
+to make them one thing. They want opposite behaviour. The watcher polls a **rotating slice**
+of pages looking for what changed, keeps only hashes, and must never grow; the puller wants
+**every page, once**, keeps the text, and does not care what changed. One knob doing two
+jobs would have meant a guide built from whichever 25 pages happened to be in the rotation
+that morning. So `config.archive.corpora` is its own block.
+
+Four rules inside `pull-docs.mjs`, each one paid for by a live trap:
+
+1. **Drive from the index, never guess a path.** `developers.openai.com` advertises a
+   `/codex/llms.txt` that is a dead redirect (Section 1 found this).
+2. **Never fetch `llms-full.txt`.** `docsindex.isIndexUrl()` filters those out before
+   anything is requested — they are 5–25 MB of the same content in one blob.
+3. **A 200 is not a page.** `vercel.com/docs/<anything>.md` answers 200 with content-type
+   `text/markdown` and a body reading "# Page Not Found"; only `mdpage.looksMissing()`
+   catches it. And `developers.openai.com/codex/community/codex-for-oss.md` answers 200 with
+   `text/html` despite being listed as markdown — the content-type assert rejects that, and
+   it is **counted, never parsed**. The live Codex pull skipped 6 of 138 pages this way: five
+   real 404s and that one wrong-type page. The other 132 carried on.
+4. **Strip the prelude.** Both sites prepend an identical "fetch the complete documentation
+   index at…" blockquote to every page. Left in, it is a paragraph of noise on every page of
+   the corpus and it steers a summarising model toward the boilerplate.
+
+### The academy is read as a whole page, not as an article
+
+`readableText()` — which prefers `<article>`, `<main>` or `.prose` — returns the wrong thing
+on a Skilljar course page: the data-and-privacy FAQ. The syllabus, the "what you'll learn"
+list and every lesson name sit outside any such block. A 1.2 MB Skilljar page is under 7 KB
+of text, so `pull-academy.mjs` takes the whole page and caps it. The soft-404 guard from the
+Section 2 watcher comes along: a page answering 200 while wearing the catalogue's own title
+is treated as missing.
+
+### The truncation trap, and the tag that catches it
+
+The plan said 400–500 KB chunks. Measured live: **`agy` silently truncates a prompt
+somewhere between 200 KB and 300 KB.** It does not error. At 300 KB it happened to say "it
+looks like your message was truncated" — but a model that does not notice would return
+confident, well-formed findings drawn from half the pages, and nothing downstream could tell
+the difference.
+
+Two answers, both kept. Chunks are 180 KB, comfortably inside what was proven to arrive
+whole. And every chunk prompt ends, **after** the documentation, with a short tag derived
+from that chunk's own page numbers, which the answer has to carry back. A wrong or missing
+tag means the model never saw the end of what it was sent, so that chunk falls through to
+the next provider instead of being believed. That is the Section 6 rule applied again:
+anything a model can get wrong belongs in code, not in the prompt.
+
+### Three providers, per chunk
+
+`config.guides.map` plus `mapFallbacks` is the plan's chain — Antigravity
+(`gemini-3.1-pro-low`), then Codex Terra, then Claude Sonnet. The fall-through is **per
+chunk**, so a provider having a bad afternoon costs one retry rather than the run. Two
+things this section added to `writer/ai.mjs` to make that work:
+
+- **Antigravity model discovery.** Its ids churn, so models are asked for by capability
+  (`match:3.1+pro+low`) and resolved against a live `agy models` listing, cached for a day
+  in `~/Library/Caches/docs-scout/` because that call pays ~40 seconds of Google start-up.
+  `gemini-3.5-flash-high` is on a denylist — it returned empty answers in another project.
+- **Codex's `--output-schema` is now exercised for real.** Section 3 built it and flagged it
+  as plumbing-tested only. Confirmed against the live CLI: it really does enforce the shape,
+  in about five seconds. OpenAI's strict mode wants every object to forbid extra keys and to
+  list every property as required, so `strictSchema()` transforms the schema for that one
+  leg; optional fields come back as empty strings and `sanitisePractices()` treats the two
+  the same.
+
+Each chunk's findings are cached to `data/guide-build/<product>/map-NN.json` as they arrive,
+so a run interrupted at chunk 30 of 42 resumes at 31 rather than spending an hour again.
+
+### The cap that would have deleted the two sections he asked for
+
+`mergeCandidates()` originally sorted by section then sliced at the cap. That is wrong in a
+way that only shows up when the docs get big: the skeleton's last sections are **"Worth
+adopting (you're not using this yet)"** and **"Courses worth doing"** — the two Anthony asked
+for by name — so they would be the first to vanish. It now takes the best remaining item
+from each section in turn, so the cap trims the fattest section instead. There is a test for
+exactly that.
+
+### Citations, and why a link here cannot be wrong
+
+Same contract as the Sunday briefs. Every finding has a number; every bullet the Opus pass
+writes must end with the numbers it used; a bullet citing nothing is deleted before the
+guide is written. Then **the source link is looked up from those citations in code** — the
+model is told explicitly not to write URLs or dates. A model that types links can attach the
+right-looking URL to the wrong bullet; a lookup cannot. The opening paragraph is prose
+rather than bullets, so it gets its own check: an uncited opener is dropped rather than kept.
+
+### Anchors, and why an empty section is left out
+
+A guide is edited, never regenerated — regenerating would throw away every correction
+Anthony makes. So each section is wrapped in a matched comment pair with the id on **both**
+tags:
+
+```
+<!-- section: daily-use -->
+## Using it day to day
+…
+<!-- /section: daily-use -->
+```
+
+`parseGuide()` throws on anything structurally wrong — unclosed, mismatched, nested, or the
+same id twice — and `spliceSection()` parses before it edits, so a damaged guide fails
+loudly and is left untouched rather than spliced blind. A section with nothing to say is
+**omitted from the file** (an empty heading is noise, the same rule the briefs follow) but
+stays in the `.map.json` with `present: false` and its position, so the updater knows
+exactly where to insert it the day there is something to file.
+
+### The offline guide is not a stub
+
+If the Opus pass fails for any reason, the guide still ships: every finding, grouped by
+section, with its real link, and a header saying plainly that it was not written up. The
+footer never claims work that did not happen — Section 6's rule, applied here.

@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–6 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. Still to come: the five living guides (7–8) and the content archive (9–10).
+- **Status:** In progress — sections 1–7 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. The first two guides are written: [Claude Code](guides/claude-code.md) and [Codex](guides/codex.md). Still to come: three more guides and the weekly in-place updater (8), and the content archive (9–10).
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -87,6 +87,27 @@ list of what changed, with a line at the top saying so.
 node writer/weekly.mjs --no-collect --dry-run   # rewrite the briefs from this week's saved
                                                 #   facts — no fetch, no ping, no commit
 ```
+
+## The living guides
+
+Two of the five are written: **[Claude Code](guides/claude-code.md)** and
+**[Codex](guides/codex.md)**. Each one is your working guide to that tool — what it is,
+how to drive it day to day, how to configure and extend it, what it costs, what to do when
+it misbehaves — plus a **"Worth adopting (you're not using this yet)"** section and
+**"Courses worth doing"**.
+
+They are built, not written: the whole documentation corpus is downloaded, read in chunks
+by three models in turn, and merged into one guide by Claude Opus. Every bullet had to cite
+a specific finding, and **the source link on each line is looked up from that citation in
+code** — a model never types a URL here, so a link can never point at the wrong page.
+
+```bash
+node archive/pull-docs.mjs --product claude-code   # download the docs corpus
+node scripts/build-guide.mjs --product claude-code # read it and write the guide
+```
+
+Each guide carries invisible section anchors and a `.map.json` sidecar so the Sunday run can
+rewrite **one** section in place without touching the rest — that part arrives in Section 8.
 
 ## The rule that keeps it honest
 

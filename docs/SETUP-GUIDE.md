@@ -100,6 +100,47 @@ five to six minutes, and the writing does not need it if the week's runs are alr
 disk. Combine the two (`--no-collect --dry-run`) to rewrite the briefs as often as you like
 without touching Drive, git or the phone.
 
+## Building a guide by hand
+
+Two steps, and the first one is not an AI call at all.
+
+```bash
+cd ~/Projects/docs-scout
+node archive/pull-docs.mjs --product claude-code       # download the whole docs corpus
+node scripts/build-guide.mjs --product claude-code     # read it and write guides/claude-code.md
+```
+
+| Flag | What it does |
+|---|---|
+| `pull-docs --product <id>` \| `--all` | which corpus, from `config.archive.corpora` |
+| `pull-docs --force` | re-fetch pages already on disk (otherwise they are reused) |
+| `pull-docs --limit <n>` \| `--dry-run` | a quick look rather than a corpus |
+| `build-guide --map-only` | run the reading pass and stop — fills the cache, spends no Opus |
+| `build-guide --preview` | write to `data/guide-preview/`, leave `guides/` alone |
+| `build-guide --chunks <n>` | only the first n chunks, for a cheap smoke test |
+| `build-guide --no-resume` | ignore the cached reading pass and redo it |
+
+**The reading pass is cached and resumable.** Each chunk's findings are written to
+`data/guide-build/<product>/map-NN.json` as they arrive, so a run interrupted at chunk 30 of
+42 picks up at 31. Delete that folder (or pass `--no-resume`) to genuinely start over.
+
+Timings measured 2026-07-31: Claude Code is 174 documentation pages plus 22 academy courses,
+about 6.3 MB after the changelog is skipped, which is 42 chunks and roughly 50 minutes of
+reading. Codex is 132 pages plus 12 courses, 9 chunks, about 12 minutes. The Opus pass that
+writes the guide is one call of a few minutes.
+
+**Three models, in a fixed order.** Each chunk goes to Antigravity (`gemini-3.1-pro-low`)
+first, then Codex Terra, then Claude Sonnet — whichever answers first wins, per chunk, so
+one provider having a bad afternoon costs one retry instead of the run. `agy models` is
+cached for a day in `~/Library/Caches/docs-scout/`, and models are asked for by capability
+(`match:3.1+pro+low`) rather than by exact id, because Antigravity's ids change.
+
+**Why the chunks are 180 KB.** Measured, not guessed: `agy` silently truncates a prompt
+somewhere between 200 KB and 300 KB — no error, it just answers about the part it received.
+Every chunk therefore ends with a short tag the model has to hand back, and an answer with
+the wrong tag is thrown away rather than believed. If a chunk ever reports "it did not
+receive the whole chunk", lower `guides.chunkBytes` in the config.
+
 ### How a brief knows what happened on a Tuesday
 
 The ledger only ever hands out a fact once, so anything the daily job found is not offered
