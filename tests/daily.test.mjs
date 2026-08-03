@@ -247,3 +247,19 @@ test("--dry-run runs the real decision pipeline but never calls notify, never wr
   assert.equal(fs.existsSync(path.join(dataDir, "state", "alerts.jsonl")), false);
   assert.equal(fs.existsSync(path.join(dataDir, "facts")), false, "dry-run must not write the fact-sheet file either");
 });
+
+test("a useful daily fact is handed to the guide inbox after triage", async () => {
+  const dataDir = tmpDataDir();
+  const calls = [];
+  await runDaily({
+    config: {},
+    dataDir,
+    collect: async () => ({ facts: [fact()], sourceRows: [], failures: [] }),
+    triageFn: async () => ({ ok: true, usedModel: "haiku", results: [{ lineNo: 1, tier: "OFFICIAL", practice: true, reason: "new practice" }] }),
+    inboxFn: (input) => calls.push(input),
+    heartbeatFn: stubHeartbeats(),
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].facts[0].key, "fixture-1");
+  assert.equal(calls[0].results[0].practice, true);
+});

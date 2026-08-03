@@ -184,7 +184,7 @@ export function readSection(markdown, id) {
  * before the first later one. That is what lets an empty section be omitted
  * from the shipped guide without the updater losing the ability to create it.
  */
-export function spliceSection(markdown, id, body) {
+export function spliceSection(markdown, id, body, { requireExisting = false } = {}) {
   if (!sectionById(id)) throw new GuideAnchorError(`"${id}" is not one of the guide's sections`);
   const parsed = parseGuide(markdown);
   const lines = [...parsed.lines];
@@ -194,6 +194,10 @@ export function spliceSection(markdown, id, body) {
   if (existing) {
     lines.splice(existing.openLine, existing.closeLine - existing.openLine + 1, ...block);
     return lines.join("\n").replace(/\n{3,}/g, "\n\n");
+  }
+
+  if (requireExisting) {
+    throw new GuideAnchorError(`section "${id}" is recorded as present but its anchor pair is missing`);
   }
 
   const order = SECTION_IDS.indexOf(id);

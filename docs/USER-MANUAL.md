@@ -16,11 +16,20 @@ Nothing to remember, nothing to open.
 
 ## What works right now
 
-Sections 1–7 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
+Sections 1–8 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
 morning at 08:20 and stays silent unless something is genuinely major;
 `com.anthony.docs-scout-weekly` runs **Sunday at 08:40** and writes the three briefs.
-The first two of the five guides are written — [Claude Code](../guides/claude-code.md) and
-[Codex](../guides/codex.md).
+All five guides are written — [Claude Code](../guides/claude-code.md),
+[Codex](../guides/codex.md), [Vercel](../guides/vercel.md),
+[Supabase](../guides/supabase.md), and [Local & free AI](../guides/local-free-ai.md).
+
+### How the guides stay current
+
+On a daily run, any fact judged **PRACTICE** is placed in a small private inbox. Sunday groups
+those facts by guide section and rewrites only that section; the associated weekly brief gets
+a one-line “Guide updates this week” note. If something does not belong in a guide section, it
+is copied exactly as found into **Recently noted (not yet filed)**. If the AI or an anchor check
+fails, nothing is changed and the inbox stays for the next Sunday.
 
 ### Sunday morning
 

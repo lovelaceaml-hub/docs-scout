@@ -58,6 +58,7 @@ second run is silent. Use `--reset` when you want to genuinely start over.
 | `data/state/churn.json` | docs pages that change on every poll, and are muted for a fortnight |
 | `data/facts/` | saved fact sheets from real (non-dry) runs |
 | `digests/`, `guides/` | the things you actually read. Committed to git. |
+| `data/guide-inbox/` | useful daily facts waiting for Sunday; `pending.jsonl` is not yet filed and `processed.jsonl` is the no-duplicate record. |
 
 Everything under `data/` is gitignored and safe to delete; deleting it only causes one
 noisy run.
@@ -99,6 +100,11 @@ preview.
 five to six minutes, and the writing does not need it if the week's runs are already on
 disk. Combine the two (`--no-collect --dry-run`) to rewrite the briefs as often as you like
 without touching Drive, git or the phone.
+
+The Sunday job also updates the five living guides before it writes the briefs. A dry run
+creates guide previews in `data/guide-preview/` but never changes a guide or consumes its
+inbox. A real run writes all validated guide edits together; a failed AI call or damaged anchor
+leaves every guide and inbox row unchanged.
 
 ## Building a guide by hand
 
@@ -249,7 +255,7 @@ that one off — the surrounding source keeps working.
 cd ~/Projects/docs-scout && npm test
 ```
 
-159 tests, no network and no subprocess — every AI/CLI/curl/osascript boundary is
+345 tests, no network and no subprocess — every AI/CLI/curl/osascript boundary is
 dependency-injected, so `npm test` never spends a real model call or fires a real
 notification. Live behavior against the real CLIs is checked by hand (see
 `writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.

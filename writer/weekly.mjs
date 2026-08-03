@@ -40,6 +40,7 @@ import { alertsLedger } from "./lib/alertsLedger.mjs";
 import { copyBriefsToDrive, defaultDriveFolder } from "./lib/driveCopy.mjs";
 import { commitAndPush } from "./lib/gitCommit.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
+import { runGuideUpdates } from "./guide-update.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -110,7 +111,7 @@ export async function runWeekly({
   digestsDir = DIGESTS,
   dryRun = false,
   collectFirst = true,
-  guideUpdates = [],
+  guideUpdates = null,
   driveFolder = null,
   repoRoot = ROOT,
   collect = collectAll,
@@ -119,6 +120,7 @@ export async function runWeekly({
   heartbeatFn = appendHeartbeat,
   driveFn = copyBriefsToDrive,
   commitFn = commitAndPush,
+  guideUpdateFn = runGuideUpdates,
   log = () => {},
 } = {}) {
   const summary = {
@@ -188,7 +190,16 @@ export async function runWeekly({
       alertedOn: alerted.get(factIdentity(fact)) || null,
     }));
 
-    // 5. Three briefs, one at a time.
+    // 5. File this week's guide practices before writing the briefs, so their
+    // summary appears in the same Sunday delivery. A guide failure is isolated:
+    // no guide or inbox row changes, but briefs can still ship.
+    const guideRun = guideUpdates === null
+      ? await guideUpdateFn({ config, dataDir, root: repoRoot, now, dryRun, log })
+      : { updates: guideUpdates, error: null };
+    const appliedGuideUpdates = guideRun.updates || [];
+    if (guideRun.error) log(`weekly: guide updates skipped (${guideRun.error})`);
+
+    // 6. Three briefs, one at a time.
     const date = longDate(now);
     const datePrefix = now.slice(0, 10);
     // A dry run must never overwrite a brief that was really delivered. It once
@@ -205,7 +216,7 @@ export async function runWeekly({
         brief,
         entries: mine,
         failures,
-        guideUpdates: guideUpdates.filter((g) => !g.brief || g.brief === brief.id),
+        guideUpdates: appliedGuideUpdates.filter((g) => !g.brief || g.brief === brief.id),
         date,
         sheetName: sheet.name,
         weekFrom: since,

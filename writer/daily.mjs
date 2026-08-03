@@ -28,6 +28,7 @@ import { doubleGate, writeAlertProse, alertKey } from "./alert.mjs";
 import { alertsLedger } from "./lib/alertsLedger.mjs";
 import { saveFactsSidecar, stemFor } from "../collector/lib/factsArchive.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
+import { queuePracticeItems } from "./guide-update.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -85,6 +86,7 @@ export async function runDaily({
   proseFn = writeAlertProse,
   notifyFn = notify,
   heartbeatFn = appendHeartbeat,
+  inboxFn = queuePracticeItems,
   ledgerFile,
   log = () => {},
 } = {}) {
@@ -109,6 +111,10 @@ export async function runDaily({
     const { ok: triageOk, usedModel, results } = await triageFn({ facts, config, log });
     summary.triageOk = triageOk;
     summary.usedModel = usedModel;
+
+    // Daily is where triage already runs and where most useful facts arrive.
+    // The fact's own stable key makes this append idempotent.
+    if (!dryRun) inboxFn({ facts, results, now, dataDir, log });
 
     const majors = results.filter((r) => r.tier === "MAJOR").map((r) => ({ ...r, fact: facts[r.lineNo - 1] }));
     summary.majorCount = majors.length;

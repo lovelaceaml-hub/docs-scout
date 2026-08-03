@@ -1,0 +1,106 @@
+{
+  "product": "local-free-ai",
+  "label": "Local & free AI",
+  "guide": "guides/local-free-ai.md",
+  "builtAt": "2026-08-03T06:39:23.068Z",
+  "unfiled": "recently-noted",
+  "changeLog": "what-changed",
+  "sources": {
+    "indexUrl": "https://docs.ollama.com/llms.txt",
+    "docsPages": 67,
+    "academyPages": 0,
+    "candidates": 57,
+    "chunks": 4,
+    "mappedBy": {
+      "antigravity": 3,
+      "codex": 1
+    },
+    "usedFallback": false
+  },
+  "sections": [
+    {
+      "id": "what-it-is",
+      "title": "What this is, in one minute",
+      "order": 0,
+      "belongs": "What the tool actually is and what it is for, in plain words. No settings, no flags.",
+      "present": true
+    },
+    {
+      "id": "daily-use",
+      "title": "Using it day to day",
+      "order": 1,
+      "belongs": "How to actually work with it: how to ask for things, plan, review, correct course, keep a long session on track. The habits that make it work well.",
+      "present": true
+    },
+    {
+      "id": "setup-and-config",
+      "title": "Setup and configuration",
+      "order": 2,
+      "belongs": "Installation, settings files, project instructions, environment variables, model choice, anything you configure once.",
+      "present": true
+    },
+    {
+      "id": "extending",
+      "title": "Extending it",
+      "order": 3,
+      "belongs": "Skills, subagents, plugins, MCP servers, hooks, custom commands and tools — the ways you add capability to it.",
+      "present": true
+    },
+    {
+      "id": "automation",
+      "title": "Running it without you",
+      "order": 4,
+      "belongs": "Headless and scripted use, scheduled runs, CI and GitHub, piping it into your own pipelines, unattended work.",
+      "present": true
+    },
+    {
+      "id": "safety",
+      "title": "Permissions, safety and what it can touch",
+      "order": 5,
+      "belongs": "Permission modes, sandboxing, approval, secrets, what it is allowed to read, write, run or reach on the network.",
+      "present": true
+    },
+    {
+      "id": "cost",
+      "title": "Cost, limits and models",
+      "order": 6,
+      "belongs": "Which model to use for what, usage limits, token and context budget, pricing, anything that decides what a session costs.",
+      "present": true
+    },
+    {
+      "id": "troubleshooting",
+      "title": "When it goes wrong",
+      "order": 7,
+      "belongs": "Known failure modes, error messages, debugging, recovery, things that silently do not work.",
+      "present": true
+    },
+    {
+      "id": "worth-adopting",
+      "title": "Worth adopting (you're not using this yet)",
+      "order": 8,
+      "belongs": "Capabilities that are real, documented and would genuinely help him, but that nothing in his current way of working uses. Anthony asked for this section by name.",
+      "present": true
+    },
+    {
+      "id": "courses",
+      "title": "Courses worth doing",
+      "order": 9,
+      "belongs": "Official academy courses and lessons, what each one covers, and roughly how much of his time it costs.",
+      "present": false
+    },
+    {
+      "id": "recently-noted",
+      "title": "Recently noted (not yet filed)",
+      "order": 10,
+      "belongs": "Things the weekly run found that do not fit any section above yet. Kept verbatim rather than forced into the wrong place.",
+      "present": true
+    },
+    {
+      "id": "what-changed",
+      "title": "What changed",
+      "order": 11,
+      "belongs": "A dated log of edits to THIS guide. Never product release notes.",
+      "present": true
+    }
+  ]
+}

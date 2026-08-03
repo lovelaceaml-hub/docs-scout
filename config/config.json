@@ -85,14 +85,73 @@
         "guide": "guides/vercel.md",
         "pathPrefix": "/docs",
         "appendMd": true,
-        "_note": "Section 8 builds this one. Only /docs pages have markdown twins, and a missing one answers 200 + text/markdown + '# Page Not Found'."
+        "_note": "Section 8 builds this one. Only /docs pages have markdown twins, and a missing one answers 200 + text/markdown + '# Page Not Found'.",
+        "academy": {
+          "label": "Vercel Academy",
+          "url": "https://vercel.com/academy",
+          "include": "^https://vercel\\.com/academy/[a-z0-9-]+$",
+          "maxItems": 24,
+          "maxTextChars": 20000
+        }
       },
       {
         "id": "supabase",
         "label": "Supabase",
         "url": "https://supabase.com/llms.txt",
         "guide": "guides/supabase.md",
-        "_note": "Section 8. The ROOT llms.txt — /docs/llms.txt is a 404."
+        "_note": "Section 8. The ROOT llms.txt — /docs/llms.txt is a 404.",
+        "manualPages": [
+          {
+            "title": "Supabase YouTube academy",
+            "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCNTVzV1InxHV-YR0fSajqPQ",
+            "format": "xml",
+            "kind": "academy",
+            "section": "Supabase YouTube"
+          },
+          {
+            "title": "Supabase JavaScript reference bundle",
+            "url": "https://supabase.com/llms/js.txt",
+            "format": "text",
+            "section": "JavaScript reference"
+          }
+        ]
+      },
+      {
+        "id": "local-free-ai",
+        "label": "Local & free AI",
+        "url": "https://docs.ollama.com/llms.txt",
+        "guide": "guides/local-free-ai.md",
+        "_note": "There is no single vendor corpus for local AI. Ollama's official llms.txt is the main index; LM Studio, llama.cpp, a maintained awesome list and the weekly LocalLLaMA top feed are supplemental sources. Community material is labelled by its own link, never presented as official documentation.",
+        "manualPages": [
+          {
+            "title": "LM Studio official guide",
+            "url": "https://lmstudio.ai/llms.txt",
+            "format": "text",
+            "section": "LM Studio"
+          },
+          {
+            "title": "llama.cpp official README",
+            "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/README.md",
+            "format": "markdown",
+            "keepMd": true,
+            "section": "llama.cpp"
+          },
+          {
+            "title": "awesome-local-llm community list",
+            "url": "https://raw.githubusercontent.com/rafska/awesome-local-llm/main/README.md",
+            "format": "markdown",
+            "kind": "community",
+            "keepMd": true,
+            "section": "Community"
+          },
+          {
+            "title": "r/LocalLLaMA top posts this week",
+            "url": "https://www.reddit.com/r/LocalLLaMA/top/.rss?t=week&limit=3",
+            "format": "xml",
+            "kind": "community",
+            "section": "Community"
+          }
+        ]
       }
     ]
   },

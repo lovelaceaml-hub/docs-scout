@@ -336,3 +336,26 @@ test("the combined sheet the briefs cite is saved where its name says it is", as
   assert.match(fs.readFileSync(sheet, "utf8"), /\[1\] brief=ai-tools/);
   assert.equal(s.calls.briefs[0].entries[0].n, 1);
 });
+
+test("the weekly guide updater feeds its completed changes into the matching brief", async () => {
+  const dataDir = tmpDataDir();
+  seedWeek(dataDir, [fact({ brief: "web-stack", area: "vercel" })]);
+  const seen = [];
+  const s = stubs({
+    briefFn: async ({ brief, entries, guideUpdates }) => {
+      seen.push({ id: brief.id, guideUpdates });
+      return { id: brief.id, title: brief.title, count: entries.length, dropped: 0, usedFallback: false, error: null, markdown: `# ${brief.title}\n` };
+    },
+  });
+  await runWeekly({
+    config: {},
+    now: "2026-08-02T08:40:00.000Z",
+    dataDir,
+    digestsDir: path.join(dataDir, "digests"),
+    collectFirst: false,
+    guideUpdateFn: async () => ({ updates: [{ guide: "Vercel", summary: "filed one item", section: "safety", brief: "web-stack" }], error: null }),
+    ...s,
+  });
+  assert.deepEqual(seen.find((x) => x.id === "web-stack").guideUpdates, [{ guide: "Vercel", summary: "filed one item", section: "safety", brief: "web-stack" }]);
+  assert.deepEqual(seen.find((x) => x.id === "ai-tools").guideUpdates, []);
+});

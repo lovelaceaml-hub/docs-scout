@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–7 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. The first two guides are written: [Claude Code](guides/claude-code.md) and [Codex](guides/codex.md). Still to come: three more guides and the weekly in-place updater (8), and the content archive (9–10).
+- **Status:** In progress — sections 1–8 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. All five guides are written and the weekly job files useful new practices into them safely. Still to come: the content archive (9–10) and the finish-line review (11).
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -90,8 +90,10 @@ node writer/weekly.mjs --no-collect --dry-run   # rewrite the briefs from this w
 
 ## The living guides
 
-Two of the five are written: **[Claude Code](guides/claude-code.md)** and
-**[Codex](guides/codex.md)**. Each one is your working guide to that tool — what it is,
+All five are written: **[Claude Code](guides/claude-code.md)**,
+**[Codex](guides/codex.md)**, **[Vercel](guides/vercel.md)**,
+**[Supabase](guides/supabase.md)**, and **[Local & free AI](guides/local-free-ai.md)**.
+Each one is your working guide to that tool — what it is,
 how to drive it day to day, how to configure and extend it, what it costs, what to do when
 it misbehaves — plus a **"Worth adopting (you're not using this yet)"** section and
 **"Courses worth doing"**.
@@ -106,8 +108,11 @@ node archive/pull-docs.mjs --product claude-code   # download the docs corpus
 node scripts/build-guide.mjs --product claude-code # read it and write the guide
 ```
 
-Each guide carries invisible section anchors and a `.map.json` sidecar so the Sunday run can
-rewrite **one** section in place without touching the rest — that part arrives in Section 8.
+Each guide carries invisible section anchors and a `.map.json` sidecar. The daily job queues
+facts its triage marks useful; Sunday batches them by guide section, rewrites only that
+section, adds a dated entry to **What changed**, and gives the matching brief a short update.
+If the model or an anchor check fails, the guide stays byte-for-byte unchanged and the inbox
+waits for the next Sunday. Facts that do not fit a section are kept verbatim in **Recently noted**.
 
 ## The rule that keeps it honest
 

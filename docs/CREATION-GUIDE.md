@@ -687,3 +687,24 @@ nobody will read as closely.
 If the Opus pass fails for any reason, the guide still ships: every finding, grouped by
 section, with its real link, and a header saying plainly that it was not written up. The
 footer never claims work that did not happen — Section 6's rule, applied here.
+
+### Section 8 — five guides and a safe weekly updater
+
+The other three guides use the same corpus-to-candidates pipeline as Claude Code and Codex.
+Vercel is drawn from its `/docs` corpus plus Vercel Academy. Supabase adds its JavaScript
+reference bundle; its YouTube feed was unavailable during the initial pull, so the guide does
+not claim to cover a course catalogue that could not be fetched. Local & free AI is deliberately
+mixed-source: Ollama, LM Studio and llama.cpp are official; the awesome-local-llm list and the
+weekly LocalLLaMA feed are community material and must remain identifiable from their links.
+
+Daily triage writes a JSONL inbox record only for a fact marked `PRACTICE`, using the fact’s own
+stable key to deduplicate it. Sunday batches records per guide section. It first asks which
+section’s documented `belongs` sentence fits; then it shows the writer only that current section
+and its new facts. The result must return a source marker for every new fact, which code replaces
+with the original fact URL. Unmappable facts go verbatim into **Recently noted**.
+
+No guide is written until every mapping, rewrite and anchor check has completed in memory. A
+present section whose anchor pair has been deleted is a loud error, not a silent recreate. A
+dry run writes only `data/guide-preview/`; a real run moves successfully filed records to
+`processed.jsonl` only after the guides are written. The weekly brief receives the resulting
+`{ guide, summary, section }` updates, so it can tell Anthony what changed in the guides.

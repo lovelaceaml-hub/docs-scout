@@ -64,7 +64,7 @@ export function localDate(d = new Date()) {
 /** The page a human should open — the docs URL without its .md twin suffix. */
 export function humanUrl(page) {
   const url = page.url || page.mdUrl || "";
-  if (page.kind === "academy") return url;
+  if (page.kind === "academy" || page.keepMd) return url;
   return url.replace(/\.md$/i, "");
 }
 

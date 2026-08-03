@@ -43,6 +43,8 @@ import { fetchText, contentHash } from "../collector/lib/http.mjs";
 import { parseLlmsIndex, selectPages } from "../collector/lib/docsindex.mjs";
 import { normalise, looksMissing } from "../collector/lib/mdpage.mjs";
 import { pullAcademy } from "./pull-academy.mjs";
+import { htmlToText } from "../collector/lib/scrape.mjs";
+import { parseFeed } from "../collector/lib/feeds.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -100,9 +102,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export async function fetchPage(entry, { http, fetchImpl = fetchText } = {}) {
   try {
-    const res = await fetchImpl(entry.mdUrl, { expect: "markdown", http });
-    const body = normalise(res.body);
-    if (looksMissing(res.body)) {
+    const format = entry.format || "markdown";
+    const expect = format === "html" ? "html" : format === "xml" ? "xml" : format === "text" ? ["markdown", "text"] : "markdown";
+    const res = await fetchImpl(entry.mdUrl, { expect, http });
+    const body = normalisePage(res.body, format);
+    if (format === "markdown" && looksMissing(res.body)) {
       return { kind: "missing", why: "200 but the body is a 'Page Not Found' stub", url: entry.mdUrl };
     }
     return { kind: "ok", body, finalUrl: res.finalUrl || entry.mdUrl, bytes: body.length };
@@ -111,6 +115,32 @@ export async function fetchPage(entry, { http, fetchImpl = fetchText } = {}) {
     if (err?.status === 404) return { kind: "missing", why: "HTTP 404", url: entry.mdUrl };
     return { kind: "failed", why: `${err?.kind || "error"}: ${err?.message || err}`, url: entry.mdUrl };
   }
+}
+
+function normalisePage(body, format) {
+  if (format === "html") return htmlToText(body).trim();
+  if (format === "xml") {
+    const { items } = parseFeed(body);
+    return items
+      .slice(0, 10)
+      .map((item) => `# ${item.title}\n\nSource: ${item.url || "(no link)"}\n\n${item.text || item.summary || ""}`)
+      .join("\n\n---\n\n")
+      .trim();
+  }
+  return normalise(body);
+}
+
+function manualEntries(corpus) {
+  return (corpus.manualPages || []).map((page) => ({
+    url: page.url,
+    mdUrl: page.mdUrl || page.url,
+    title: page.title || page.url,
+    description: page.description || "",
+    section: page.section || "Supplemental source",
+    format: page.format || "markdown",
+    kind: page.kind || "docs",
+    keepMd: page.keepMd === true,
+  }));
 }
 
 /**
@@ -153,6 +183,7 @@ export async function pullCorpus({
     const re = new RegExp(corpus.excludePattern);
     entries = entries.filter((e) => !re.test(e.url));
   }
+  entries.push(...manualEntries(corpus));
   log(`index lists ${parsed.entries.length} page(s); ${entries.length} in scope for this corpus`);
   if (entries.length === 0) {
     throw new Error(`${corpus.url} yielded no pages in scope — the index format has changed, or the filters are wrong`);
@@ -174,6 +205,13 @@ export async function pullCorpus({
   const pages = [];
   const problems = [];
   const tally = { ok: 0, cached: 0, missing: 0, "wrong-type": 0, failed: 0 };
+  // A large corpus can outlive an interactive terminal window. Keep a minimal
+  // checkpoint after each completed batch: a rerun then reuses the verified
+  // pages instead of starting at page one. The final manifest below replaces
+  // this with the complete counts and academy metadata.
+  const checkpoint = () => {
+    fs.writeFileSync(path.join(outDir, "manifest.json"), `${JSON.stringify({ product: corpus.id, pages }, null, 2)}\n`);
+  };
 
   for (const entry of entries) {
     const slug = slugFor(entry.url, taken);
@@ -206,12 +244,16 @@ export async function pullCorpus({
       title: entry.title || firstHeading(res.body) || slug,
       section: entry.section || null,
       description: entry.description || "",
-      kind: "docs",
+      kind: entry.kind || "docs",
+      keepMd: entry.keepMd === true,
       bytes: res.bytes,
       sha256: await contentHash(res.body),
       fetchedAt: new Date().toISOString(),
     });
-    if (pages.length % 25 === 0) log(`  ${pages.length}/${entries.length} pages`);
+    if (pages.length % 25 === 0) {
+      checkpoint();
+      log(`  ${pages.length}/${entries.length} pages`);
+    }
     await sleep(spacingMs);
   }
 
