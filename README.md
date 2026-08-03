@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–9 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. All five guides are written. The full text archive is now versioned in [private GitHub](https://github.com/lovelaceaml-hub/docs-scout-archive), mirrored to Google Drive, and indexed in [ARCHIVE-TOC.md](ARCHIVE-TOC.md). Still to come: video/transcript/OCR capture (10) and the finish-line review (11).
+- **Status:** In progress — sections 1–10 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. All five guides are written. The private archive now includes full text, local video transcripts and image OCR, mirrored to Google Drive and indexed in [ARCHIVE-TOC.md](ARCHIVE-TOC.md). Still to come: the finish-line review (11). Auth-walled Academy courses are honestly queued for Anthony's own signed-in clicks rather than bypassing login.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -116,7 +116,8 @@ waits for the next Sunday. Facts that do not fit a section are kept verbatim in 
 
 ## The content archive
 
-[ARCHIVE-TOC.md](ARCHIVE-TOC.md) indexes every preserved text item: **1,258 rows** across
+[ARCHIVE-TOC.md](ARCHIVE-TOC.md) indexes every preserved item: **1,260 rows** — 1,258 docs,
+Academy pages and catalogs plus one real video transcript and one screenshot OCR check — across
 Claude Code, Codex, Vercel and Supabase documentation plus their public Academy/learning
 pages and generated course catalogs. Each row opens the private GitHub copy, names the
 matching Google Drive path, links to the original, and records when it was captured and last
@@ -132,8 +133,29 @@ archive. A temporary source failure keeps the last verified page instead of dele
 cd /Users/anthony/Projects/docs-scout && npm run archive:verify
 ```
 
-That command checks the TOC, local repository and Drive mirror byte-for-byte. Video,
-transcript and OCR rows arrive in Section 10; this section is the complete text archive.
+That command checks the TOC, local repository and Drive mirror byte-for-byte, including the
+beside-media transcript/OCR copies and the Drive-only media files.
+
+### Video transcript and OCR pipeline
+
+`npm run videos:queue` refreshes the priority list: Anthropic Academy first, OpenAI Academy
+second, then Supabase YouTube. Public videos download directly into
+`My Drive/Docs Scout/Media/`; every descendant and final target is checked against symlink
+and realpath escape, and large media never enters Git. Sunday attempts one public item at
+most, with bounded retry backoff. Transcripts use the same
+`mlx-whisper` large-v3 invocation and bundled ffmpeg as the live Personal Plaud pipeline,
+then land in both the private text archive and beside their video in Drive only after passing
+the readability gate. `npm run ocr`
+uses macOS Vision locally and follows the same provenance path for images.
+
+Auth-walled Academy content is deliberately different. The generated
+`data/video-queue/WAITING-ON-ANTHONY.md` names the course link, every click only Anthony can
+make, and the exact Drive watch folder. `npm run videos:import` picks up a finished
+video/Markdown pair from the Video Transcriber extension on the next weekly run. Docs Scout
+never reads browser cookies, accepts no cookie file, and never automates a sign-in. Captured
+courses remain partial so another lesson sharing the same course URL stays actionable. Each
+transcript archive path includes the final Drive media filename and a stable path hash, so even
+two captures with the same course URL and lesson title remain separate files with separate hashes.
 
 ## The rule that keeps it honest
 

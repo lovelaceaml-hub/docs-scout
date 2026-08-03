@@ -72,7 +72,14 @@ export async function syncArchiveToDrive({
   fs.mkdirSync(target, { recursive: true });
   const source = `${path.resolve(archiveRoot)}${path.sep}`;
   const destination = `${path.resolve(target)}${path.sep}`;
-  const run = await execFileP(execImpl, rsync, ["-a", "--delete", "--exclude", ".git", source, destination]);
+  const run = await execFileP(execImpl, rsync, [
+    "-a",
+    "--delete",
+    "--exclude", ".git",
+    "--exclude", ".DS_Store",
+    source,
+    destination,
+  ]);
   if (run.error) throw new Error(`rsync failed: ${(run.stderr || run.error.message).trim().slice(0, 500)}`);
   fs.copyFileSync(tocFile, path.join(driveFolder, "ARCHIVE-TOC.md"));
   log(`archive: mirrored text to ${target}`);

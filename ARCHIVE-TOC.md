@@ -1,9 +1,11 @@
 # Docs Scout content archive
 
 This is the table of contents for the full-text documentation and learning archive.
-Text is versioned in the private GitHub archive and mirrored into Google Drive. Media paths are added by the video pipeline.
+Text is versioned in the private GitHub archive and mirrored into Google Drive. Large media stays only in the private Docs Scout Drive folder.
 
-**Archived text items:** 1258
+**Archived documentation/academy items:** 1258
+
+**Transcript/OCR items:** 2
 
 ## Claude Code
 
@@ -1285,4 +1287,9 @@ Text is versioned in the private GitHub archive and mirrored into Google Drive. 
 
 ## Media
 
-Video, audio, transcripts and OCR entries are added in Section 10. Until then, the archive is text-only.
+Large video/audio/image files stay only in the private Docs Scout Google Drive folder. Readable transcript and OCR text is versioned in the private archive repository and copied beside its media in Drive.
+
+| Type | Product | Title | Private text copy | Drive text | Media | Original | Engine | Captured | Updated |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ocr | Codex | Docs Scout README screenshot OCR check | [open](https://github.com/lovelaceaml-hub/docs-scout-archive/blob/main/codex/ocr/docs-scout-readme-screenshot-ocr-check--enshot-ocr-check.md) | `My Drive/Docs Scout/Media/codex/images/docs-scout-readme-screenshot-ocr-check.ocr.md` | `My Drive/Docs Scout/Media/codex/images/docs-scout-readme-screenshot-ocr-check.png` | [source](https://github.com/lovelaceaml-hub/docs-scout/blob/main/README.md) | macOS Vision | 2026-08-03 | 2026-08-03 |
+| transcript | Supabase | Stop wasting tokens - Rules, Skills and MCP | [open](https://github.com/lovelaceaml-hub/docs-scout-archive/blob/main/supabase/transcripts/stop-wasting-tokens-rules-skills-and-mcp--62dcd506.md) | `My Drive/Docs Scout/Media/supabase/stop-wasting-tokens-rules-skills-and-mcp--supabase-a730112e7be4.md` | `My Drive/Docs Scout/Media/supabase/stop-wasting-tokens-rules-skills-and-mcp--supabase-a730112e7be4.mp4` | [source](https://www.youtube.com/watch?v=baEgPmoiiMM) | mlx-whisper whisper-large-v3-mlx | 2026-08-03 | 2026-08-03 |

@@ -5,8 +5,8 @@
 #   - `gh`   in ~/.local/bin — the community sources fetch through it
 #   - `git`  in /usr/bin     — the briefs are committed and pushed
 #   - python in the python.org framework build — python-docx writes the Word
-#            copies that land in Google Drive (driveCopy.mjs probes absolute
-#            paths too, so this is belt and braces)
+#            copies; yt-dlp and the Video Transcriber venv are resolved by
+#            absolute paths for the Section 10 media queue
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NVM_BIN="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | sort -V | tail -1)"

@@ -14,18 +14,22 @@ function repoLink(base, repoPath) {
 }
 
 export function renderToc({ manifest, repositoryWeb, driveRelativeRoot = "My Drive/Docs Scout/Text Archive" }) {
+  const textItems = manifest.items.filter((item) => !["transcript", "ocr"].includes(item.type));
+  const mediaItems = manifest.items.filter((item) => ["transcript", "ocr"].includes(item.type));
   const lines = [
     "# Docs Scout content archive",
     "",
     "This is the table of contents for the full-text documentation and learning archive.",
-    "Text is versioned in the private GitHub archive and mirrored into Google Drive. Media paths are added by the video pipeline.",
+    "Text is versioned in the private GitHub archive and mirrored into Google Drive. Large media stays only in the private Docs Scout Drive folder.",
     "",
-    `**Archived text items:** ${manifest.items.length}`,
+    `**Archived documentation/academy items:** ${textItems.length}`,
+    "",
+    `**Transcript/OCR items:** ${mediaItems.length}`,
     "",
   ];
-  const products = [...new Set(manifest.items.map((item) => item.product))];
+  const products = [...new Set(textItems.map((item) => item.product))];
   for (const product of products) {
-    const mine = manifest.items.filter((item) => item.product === product);
+    const mine = textItems.filter((item) => item.product === product);
     lines.push(`## ${mine[0]?.productLabel || product}`, "", "| Type | Title | Private text copy | Drive copy | Original | Captured | Updated |", "| --- | --- | --- | --- | --- | --- | --- |");
     for (const item of mine) {
       const text = `[open](${repoLink(repositoryWeb, item.repoPath)})`;
@@ -35,7 +39,21 @@ export function renderToc({ manifest, repositoryWeb, driveRelativeRoot = "My Dri
     }
     lines.push("");
   }
-  lines.push("## Media", "", "Video, audio, transcripts and OCR entries are added in Section 10. Until then, the archive is text-only.", "");
+  lines.push("## Media", "");
+  if (mediaItems.length === 0) {
+    lines.push("No transcript or OCR items have been captured yet.", "");
+  } else {
+    lines.push("Large video/audio/image files stay only in the private Docs Scout Google Drive folder. Readable transcript and OCR text is versioned in the private archive repository and copied beside its media in Drive.", "");
+    lines.push("| Type | Product | Title | Private text copy | Drive text | Media | Original | Engine | Captured | Updated |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const item of mediaItems) {
+      const text = `[open](${repoLink(repositoryWeb, item.repoPath)})`;
+      const drive = item.drivePath ? `\`${cell(item.drivePath)}\`` : `\`${driveRelativeRoot}/${cell(item.repoPath)}\``;
+      const media = item.mediaPath ? `\`${cell(item.mediaPath)}\`` : "—";
+      const original = item.sourceUrl ? `[source](${item.sourceUrl})` : "—";
+      lines.push(`| ${cell(item.type)} | ${cell(item.productLabel || item.product)} | ${cell(item.title)} | ${text} | ${drive} | ${media} | ${original} | ${cell(item.engine) || "—"} | ${cell(item.capturedAt)} | ${cell(item.updatedAt)} |`);
+    }
+    lines.push("");
+  }
   return lines.join("\n");
 }
 

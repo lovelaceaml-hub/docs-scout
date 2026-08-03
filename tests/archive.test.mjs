@@ -144,3 +144,39 @@ test("a changed docs page flows through the weekly refresh into the same archive
   assert.match(fs.readFileSync(archived, "utf8"), /Version two/);
   assert.doesNotMatch(fs.readFileSync(archived, "utf8"), /Version one/);
 });
+
+test("the weekly refresh consumes at most one public video queue item", async () => {
+  const root = temp();
+  const dataDir = path.join(root, "data");
+  const archiveRoot = path.join(root, "archive");
+  const projectRoot = path.join(root, "project");
+  fs.mkdirSync(projectRoot, { recursive: true });
+  seedCorpus(dataDir);
+  const config = {
+    archive: {
+      repository: archiveRoot,
+      repositoryWeb: "https://github.com/example/archive",
+      products: ["claude-code"],
+      corpora: [corpus],
+      driveSubfolder: "Text Archive",
+      media: { enabled: true },
+    },
+    output: { driveFolder: path.join(root, "drive") },
+  };
+  let publicCalls = 0;
+  const result = await refreshTextArchive({
+    config,
+    dataDir,
+    projectRoot,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    queueFn: () => ({ counts: { total: 2, manual: 0, public: 2 } }),
+    watchFn: async () => ({ imported: 0, results: [] }),
+    publicFn: async () => { publicCalls += 1; return { attempted: 1, ok: true, id: "one-public-item" }; },
+    commitFn: async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null }),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(publicCalls, 1);
+  assert.equal(result.publicVideo.attempted, 1);
+});

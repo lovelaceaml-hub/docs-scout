@@ -11,6 +11,10 @@
     "weekly:dry": "node collector/main.mjs --mode weekly --dry-run",
     "archive": "node archive/refresh.mjs",
     "archive:verify": "node archive/verify.mjs",
+    "videos:queue": "node archive/videos.mjs --refresh-queue",
+    "videos:list": "node archive/videos.mjs --list",
+    "videos:import": "node archive/videos.mjs --import-watch",
+    "ocr": "node archive/ocr.mjs",
     "test": "node --test 'tests/*.test.mjs'"
   }
 }

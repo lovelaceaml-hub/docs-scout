@@ -759,3 +759,70 @@ generated catalog per product: **1,258 indexed text items**. `npm run archive:ve
 1,258 local and Drive entries with zero failures. The full suite is **356/356**. A focused
 integration test changes a fixture docs page between two weekly refreshes and proves the same
 archive file is rewritten from version one to version two.
+
+## Section 10 — video transcripts and image OCR
+
+The media pipeline extends the same manifest instead of inventing a second index:
+
+```
+Academy manifests + Supabase YouTube feed
+          ↓ archive/videos.mjs (priority queue)
+public yt-dlp ──────────────┐
+signed-in extension click ──┴─→ My Drive/Docs Scout/Media/<product>/
+                                  ↓ archive/transcribe.mjs
+                        private archive transcript + beside-media copy
+image → macOS Vision OCR ─→ private archive OCR + beside-image copy
+                                  ↓
+                    archive-manifest.json → ARCHIVE-TOC.md
+```
+
+`archive/media.mjs` enforces the privacy boundary. The configured folder must resolve to
+the exact mounted `GoogleDrive-*/My Drive/Docs Scout/Media` leaf; every existing boundary,
+product-directory and final-target component is rejected if it is a symlink or its real path
+escapes Media. Large media is never staged in either Git repository. The text
+archive exporter carries `transcript` and `ocr` rows forward on every docs refresh; a
+missing manifest-owned media text file fails loudly rather than being dropped.
+
+The queue is deterministic and append-safe. It reads the already verified local Academy
+manifests: all 22 Anthropic courses are priority 1, the 8 current OpenAI `/videos/` pages are
+priority 2, and 10 current Supabase feed videos are priority 3. A listing that temporarily
+drops a page cannot erase an in-progress/completed record. Public yt-dlp runs have no
+browser-cookie or cookie-file path. Sunday consumes at most one eligible public item; failures
+use bounded 1-hour, 4-hour and 12-hour backoff before `needs-review`. Account pages use only
+the Video Transcriber watch-folder path. After each lesson import, their queue row remains
+`partial` and the generated instructions stay visible so several videos sharing one course URL
+are never hidden. Transcript archive filenames include the final Drive media filename plus a
+stable hash of that final media path. `upsertArtifact()` rejects a repo-path collision before it
+writes any text, so repeated course URLs and repeated lesson titles cannot overwrite each other.
+
+`archive/transcribe.mjs` copies Personal Plaud's live invocation: Video Transcriber's Python
+environment, its `ensure_ffmpeg_on_path()` helper, `mlx-community/whisper-large-v3-mlx`,
+`condition_on_previous_text=False` and `verbose=None`. This resolved the plan's ffmpeg
+question without Homebrew: the exact bundled imageio-ffmpeg binary is configured by absolute
+path. Timestamped Markdown groups six Whisper segments per paragraph. A deterministic
+readability check rejects tiny output and repetition loops before any Drive Markdown, private
+archive text, manifest or TOC write; it never rewrites the words. The media remains in Drive and
+the queue records `needs-review` for a deliberate retry.
+
+`archive/vision-ocr.swift` uses `VNRecognizeTextRequest` at accurate recognition level with
+language correction. `archive/ocr.mjs` copies an input image into the Drive-only media tree
+when needed, versions its extracted text, and records both paths plus the engine and source.
+`archive/verify.mjs` now checks the Text Archive mirror, beside-media text hash and the
+existence of each Drive-only media file.
+
+### Section 10 evidence
+
+The real public Supabase video “Stop wasting tokens — Rules, Skills and MCP” completed the
+whole path: a 24 MB public YouTube download into Drive, 125 large-v3 segments, a readable
+1,702-word timestamped transcript in both private locations, one manifest row and one TOC
+row. The repetition share was 0.8%, and the transcript was read manually for coherence.
+
+A Quick Look screenshot of Docs Scout's README was then read by real macOS Vision: 51 text
+lines were written to the private archive and beside the Drive image, with matching TOC
+provenance. Manual-assist integration tests move matched video/Markdown pairs out of
+`Manual Inbox`, keep the course row partial, and preserve multiple lessons with the same source
+URL. A regression imports two captures with the same source URL and the same transcript title,
+then proves separate archive files, manifest paths, content hashes and a green archive verification.
+Video Transcriber now has exact-domain Anthropic/OpenAI Academy content-script support,
+but the connected Chrome session was signed out of Anthropic Academy, so no live signed-in
+capture is claimed. Anthony's sign-in and one deliberate lesson capture remain required.

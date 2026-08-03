@@ -204,7 +204,7 @@ is missed, Watchman says so.
 
 The durable text repository is `/Users/anthony/Projects/docs-scout-archive`, with the private
 remote [lovelaceaml-hub/docs-scout-archive](https://github.com/lovelaceaml-hub/docs-scout-archive).
-Google Drive mirrors it at `/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/Docs Scout/Text Archive/`.
+Google Drive mirrors it at `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Text Archive/`.
 Never initialize Git inside the Drive mount.
 
 Run a complete live refresh and verification:
@@ -233,7 +233,7 @@ it is not a second Git checkout.
   python.org 3.13 framework build (`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`),
   which is what `writer/lib/driveCopy.mjs` probes for first. There is no pandoc on this Mac
   and none is needed — `scripts/md-to-docx.py` handles the markdown the briefs actually use.
-- **Google Drive mounted**, at `~/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/`.
+- **Google Drive mounted**, at `~/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/`.
   The destination folder is `output.driveFolder` in `config/config.json`. If the mount is
   missing the Word step is skipped with a note and the markdown still ships — the code checks
   that the *parent* exists before creating anything, so an unmounted Drive can never turn
@@ -241,9 +241,62 @@ it is not a second Git checkout.
 - **`rsync`**, provided by macOS at `/usr/bin/rsync`, mirrors only into the dedicated
   `Docs Scout/Text Archive` folder. `--delete` reconciles that controlled mirror; it never
   targets `My Drive`, `Docs Scout`, or another broad folder.
+- **Video Transcriber's existing local environment**, not a new installation. Docs Scout
+  calls `/Users/anthony/Projects/video-transcriber/.venv/bin/python3`, the bundled
+  `imageio-ffmpeg` binary and `mlx-community/whisper-large-v3-mlx` by absolute path. There is
+  no Homebrew dependency and no system ffmpeg requirement.
 
 None of these is fatal. A failure in any of them is reported in the run's heartbeat as
 `ok:false` and the briefs still exist.
+
+## Video queue, manual watch folder and OCR
+
+Refresh or inspect the queue without downloading anything:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run videos:queue
+cd /Users/anthony/Projects/docs-scout && npm run videos:list
+```
+
+Download/transcribe one public queue item by its printed id:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && node archive/videos.mjs --download ITEM_ID
+```
+
+The output boundary is fixed at
+`/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Media/`.
+The validator refuses another subfolder, a broad Drive target, a symlinked boundary, a
+symlinked product folder, or a symlinked final media/text file. Every existing descendant is
+checked by both lexical path and real path before it is used. Public downloads never read
+browser cookies, and Docs Scout has no cookie-file option. Account-authenticated content uses
+only the manual Video Transcriber flow in the [User Manual](USER-MANUAL.md).
+
+Sunday consumes at most one eligible public queue item. Failed attempts move to `retry-wait`
+with 1-hour, 4-hour and 12-hour backoff; after the bounded attempts they move to
+`needs-review`. To deliberately requeue one:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && node archive/videos.mjs --retry ITEM_ID
+```
+
+Unreadable Whisper output also becomes `needs-review`. The downloaded media is kept, but no
+Drive Markdown, private archive text, manifest row or TOC row is written.
+
+Video Transcriber 1.7 explicitly supports `anthropic.skilljar.com` and
+`academy.openai.com` without forwarding Academy cookies. The extension writes finished video
++ `.md` pairs into `Media/Manual Inbox/`. Sunday calls
+the same importer as this command:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run videos:import
+```
+
+OCR is local macOS Vision; no AI model or network call is used:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run ocr -- --image /absolute/screenshot.png --product codex --title "Screenshot title" --source-url https://original-page.example
+```
 
 ## Adding a source
 
@@ -281,7 +334,7 @@ that one off — the surrounding source keeps working.
 cd ~/Projects/docs-scout && npm test
 ```
 
-356 tests, no network and no model call — every AI/CLI/curl/osascript boundary is
+364 tests, no network and no model call — every AI/CLI/curl/osascript/Vision boundary is
 dependency-injected, so `npm test` never spends a real model call or fires a real
 notification. Live behavior against the real CLIs is checked by hand (see
 `writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.

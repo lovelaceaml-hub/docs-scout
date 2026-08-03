@@ -93,6 +93,18 @@ export function exportTextArchive({ dataDir, archiveRoot, corpora, now = new Dat
   let copied = 0;
 
   fs.mkdirSync(archiveRoot, { recursive: true });
+  // Section 10's transcript/OCR writers share this manifest. They are durable
+  // text artifacts, not regenerable docs corpus rows, so the text exporter
+  // carries them forward and never claims ownership of their paths.
+  for (const item of previousManifest.items || []) {
+    if (!["transcript", "ocr"].includes(item.type)) continue;
+    const rel = safeRelative(item.repoPath);
+    if (!fs.existsSync(path.join(archiveRoot, rel))) {
+      throw new Error(`media manifest names a missing file: ${rel}`);
+    }
+    items.push(item);
+    wantedPaths.add(rel);
+  }
   const readme = path.join(archiveRoot, "README.md");
   if (!fs.existsSync(readme)) {
     writeIfChanged(
@@ -174,7 +186,7 @@ export function exportTextArchive({ dataDir, archiveRoot, corpora, now = new Dat
   }
 
   items.sort((a, b) => a.product.localeCompare(b.product) || a.type.localeCompare(b.type) || a.repoPath.localeCompare(b.repoPath));
-  const manifest = { version: 1, products: corpora.map((c) => c.id), items };
+  const manifest = { version: 2, products: corpora.map((c) => c.id), items };
   if (writeIfChanged(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`)) copied += 1;
   return { manifest, copied, removed, items: items.length, manifestFile };
 }

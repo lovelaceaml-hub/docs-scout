@@ -45,6 +45,17 @@
     "repositoryWeb": "https://github.com/lovelaceaml-hub/docs-scout-archive",
     "products": ["claude-code", "codex", "vercel", "supabase"],
     "driveSubfolder": "Text Archive",
+    "media": {
+      "_comment": "Large media is allowed only in the exact Google Drive → Docs Scout → Media leaf. The manual inbox receives video + Markdown pairs from Anthony's Video Transcriber extension. No browser login or cookie extraction is automated.",
+      "enabled": true,
+      "mediaSubfolder": "Media",
+      "manualInbox": "Manual Inbox",
+      "ytDlp": "/Library/Frameworks/Python.framework/Versions/3.13/bin/yt-dlp",
+      "python": "/Users/anthony/Projects/video-transcriber/.venv/bin/python3",
+      "companion": "/Users/anthony/Projects/video-transcriber/companion",
+      "ffmpeg": "/Users/anthony/Projects/video-transcriber/.venv/lib/python3.13/site-packages/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v7.1",
+      "whisperModel": "mlx-community/whisper-large-v3-mlx"
+    },
     "corpora": [
       {
         "id": "claude-code",

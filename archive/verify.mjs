@@ -16,7 +16,9 @@ function hashFile(file) {
 function walkFiles(root, current = root) {
   const files = [];
   for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-    if (entry.name === ".git") continue;
+    // Finder creates these opportunistically in mounted/local folders. They are
+    // operating-system metadata, not part of the versioned text archive.
+    if (entry.name === ".git" || entry.name === ".DS_Store") continue;
     const absolute = path.join(current, entry.name);
     if (entry.isDirectory()) files.push(...walkFiles(root, absolute));
     else if (entry.isFile()) files.push(path.relative(root, absolute).split(path.sep).join("/"));
@@ -46,6 +48,18 @@ export function verifyArchive({ archiveRoot, tocFile, repositoryWeb, driveFolder
       const mirror = path.join(driveFolder, driveSubfolder, item.repoPath);
       if (!fs.existsSync(mirror)) failures.push(`Drive file missing: ${item.repoPath}`);
       else if (hashFile(mirror) !== item.sha256) failures.push(`Drive hash mismatch: ${item.repoPath}`);
+      for (const [field, label] of [["drivePath", "Drive text"], ["mediaPath", "Drive media"]]) {
+        if (!item[field]) continue;
+        const prefix = "My Drive/Docs Scout/";
+        if (!item[field].startsWith(prefix)) {
+          failures.push(`${label} path is outside Docs Scout: ${item[field]}`);
+          continue;
+        }
+        const absolute = path.join(driveFolder, item[field].slice(prefix.length));
+        const rel = path.relative(path.resolve(driveFolder), path.resolve(absolute));
+        if (rel.startsWith("..") || path.isAbsolute(rel) || !fs.existsSync(absolute)) failures.push(`${label} missing: ${item[field]}`);
+        else if (field === "drivePath" && hashFile(absolute) !== item.sha256) failures.push(`${label} hash mismatch: ${item[field]}`);
+      }
     }
   }
   if (driveFolder) {

@@ -11,19 +11,21 @@ Nothing to remember, nothing to open.
   Then you get one alert that day.
 - **Five living guides** in `guides/` stay current on their own, each with a section on
   things worth adopting that you are not using yet.
-- **A full text archive** of the docs and public academy/course pages, on Google Drive and
-  in a private GitHub repo, with a table of contents. Video transcription and OCR come next.
+- **A private content archive** of docs, public Academy pages, local video transcripts and
+  image OCR, on Google Drive and in a private GitHub repo, with a table of contents. Large
+  media stays only in Drive.
 
 ## What works right now
 
-Sections 1–9 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
+Sections 1–10 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
 morning at 08:20 and stays silent unless something is genuinely major;
 `com.anthony.docs-scout-weekly` runs **Sunday at 08:40** and writes the three briefs.
 All five guides are written — [Claude Code](../guides/claude-code.md),
 [Codex](../guides/codex.md), [Vercel](../guides/vercel.md),
 [Supabase](../guides/supabase.md), and [Local & free AI](../guides/local-free-ai.md).
-The [content archive table of contents](../ARCHIVE-TOC.md) is also live: 1,258 text items
-are versioned privately and mirrored into Google Drive.
+The [content archive table of contents](../ARCHIVE-TOC.md) is also live: 1,258 docs/Academy
+items plus the first verified video transcript and screenshot OCR item are versioned
+privately and mirrored into Google Drive.
 
 ### How the guides stay current
 
@@ -279,15 +281,15 @@ exact path under `My Drive/Docs Scout/Text Archive/`; **Original** opens the pub
 The archive currently covers Claude Code, Codex, Vercel and Supabase docs plus Anthropic,
 OpenAI and Vercel learning pages and the Supabase learning feed. The OpenAI Academy catalog
 changed shape during the live build; Docs Scout now accepts both its old and current URLs
-and captured 44 current public pages. Sign-in-only video content is Section 10, not silently
-claimed as text.
+and captured 44 current public pages. Sign-in-only video content is queued for your own
+browser click, never silently claimed as captured and never reached by bypassing login.
 
 Every Sunday refreshes the archive after the three briefs are delivered. A changed page
 rewrites the same archive file, so Git shows the exact words that changed. If one page or an
 Academy catalog temporarily fails, the last verified copy stays in place and the next Sunday
 tries again.
 
-To check all 1,258 items against the local archive and Drive:
+To check all 1,260 current items against the local archive and Drive:
 
 ```bash
 cd /Users/anthony/Projects/docs-scout && npm run archive:verify
@@ -295,6 +297,39 @@ cd /Users/anthony/Projects/docs-scout && npm run archive:verify
 
 An `ok:true` result means every TOC row exists locally and in Drive with the expected hash,
 and the entire Drive file list matches the local archive.
+
+## Capturing Academy videos in Chrome
+
+Docs Scout has queued 22 Anthropic Academy courses first, then 8 current OpenAI Academy
+video pages. The first recommended course is
+[Claude Code 101](https://anthropic.skilljar.com/claude-code-101).
+
+Before the first Academy capture after this update, type `chrome://extensions` into Chrome,
+find **Video Transcriber**, and click its circular **Reload** button once. This loads version
+1.7's two exact Academy domains; it does not grant Docs Scout a cookie-file path.
+
+1. Open that course in the Chrome profile where you use Anthropic Academy and sign in yourself if it asks. OpenAI's public video pages may not require sign-in.
+2. Start the first lesson video. Click Chrome's puzzle-piece button, then **Video Transcriber**.
+3. In **Saving into**, choose this exact folder:
+   `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Media/Manual Inbox`.
+4. Select the lesson video and click the extension's download/transcribe button.
+
+That is the entire part Docs Scout cannot do for you: your own sign-in when required and one
+deliberate capture click per lesson. The next Sunday run imports the finished video + Markdown pair, copies the
+readable transcript into the private archive, and adds its source, media path, engine and
+capture date to [ARCHIVE-TOC.md](../ARCHIVE-TOC.md). It does not copy cookies, store a
+password, accept a cookie file, or automate authentication. A course stays marked **partial**
+after the first capture, so its other lessons remain visible and actionable. The private archive
+uses the final media filename plus a stable path hash, so two captures with the same course URL
+and lesson title remain separate instead of overwriting one transcript.
+
+Sunday also attempts no more than one eligible public Supabase video. A temporary failure waits
+1 hour, then 4 hours, then 12 hours before retrying. An unreadable transcript keeps the video but
+writes no transcript, archive row or TOC row; its queue status becomes **needs-review**. Requeue a
+public item deliberately with `node archive/videos.mjs --retry ITEM_ID`.
+
+The full waiting list is at
+`/Users/anthony/Projects/docs-scout/data/video-queue/WAITING-ON-ANTHONY.md` on this Mac.
 
 ## Reading a fact sheet
 
@@ -340,6 +375,14 @@ quiet on a weekday, that is the correct outcome, not a broken job.
 - *"The text archive looks incomplete"* — run `npm run archive:verify`. If it names a Drive
   mismatch, make sure Google Drive is mounted and run `npm run archive` from
   `/Users/anthony/Projects/docs-scout`; the last verified local and GitHub copies remain safe.
+- *"A course video is still waiting"* — open
+  `/Users/anthony/Projects/docs-scout/data/video-queue/WAITING-ON-ANTHONY.md`; it names the
+  signed-in page and four clicks. Leave the finished video and matching `.md` transcript in
+  the exact Manual Inbox folder, then the next Sunday run imports it. The course remains listed
+  as partial so you can repeat the same four steps for another lesson.
+- *"A public video says needs-review"* — the media is still safe in Drive, but no unreadable
+  text was indexed. Inspect or replace the media, then run
+  `cd /Users/anthony/Projects/docs-scout && node archive/videos.mjs --retry ITEM_ID`.
 - *"I want to see today's full run without waiting for 08:20"* — `node writer/daily.mjs
   --dry-run` runs the real thing (fetch, triage, the double-gate) but never sends a real
   notification, so it's safe to run any time.

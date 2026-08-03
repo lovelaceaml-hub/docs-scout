@@ -7,6 +7,7 @@ import { pullCorpus } from "./pull-docs.mjs";
 import { exportTextArchive } from "./export-text.mjs";
 import { buildToc } from "./toc.mjs";
 import { syncArchiveToDrive } from "./sync-drive.mjs";
+import { consumePublicQueue, importWatchFolder, refreshQueue } from "./videos.mjs";
 import { commitAndPush } from "../writer/lib/gitCommit.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,6 +24,9 @@ export async function refreshTextArchive({
   tocFn = buildToc,
   driveFn = syncArchiveToDrive,
   commitFn = commitAndPush,
+  queueFn = refreshQueue,
+  watchFn = importWatchFolder,
+  publicFn = consumePublicQueue,
   now = new Date(),
   log = () => {},
 } = {}) {
@@ -42,6 +46,25 @@ export async function refreshTextArchive({
         errors.push(`${corpus.id} pull failed: ${err.message}`);
         log(`archive: ${errors.at(-1)} — keeping the last complete local copy`);
       }
+    }
+  }
+
+  let videoQueue = null;
+  let watchImport = null;
+  let publicVideo = null;
+  if (archiveCfg.media?.enabled) {
+    try {
+      videoQueue = queueFn({ config, dataDir, now });
+      watchImport = await watchFn({ config, dataDir, refreshIndexes: false, log });
+      const importFailures = (watchImport.results || []).filter((row) => !row.ok);
+      if (importFailures.length) errors.push(`${importFailures.length} manual video import(s) need attention`);
+      // One public item at most. Heavy download/transcription work therefore
+      // cannot turn the weekly archive refresh into an unbounded batch.
+      publicVideo = await publicFn({ config, dataDir, now, log });
+      if (!publicVideo.ok) errors.push(`public video ${publicVideo.id} needs retry: ${publicVideo.error}`);
+      log(`archive: video queue ${videoQueue.counts.total} item(s); ${watchImport.imported} manual import(s); ${publicVideo.attempted} public attempt`);
+    } catch (err) {
+      errors.push(`video queue/import failed: ${err.message}`);
     }
   }
 
@@ -78,7 +101,7 @@ export async function refreshTextArchive({
   } catch (err) {
     errors.push(err.message);
   }
-  return { ok: errors.length === 0, errors, pulls, exported, toc, drive, commit };
+  return { ok: errors.length === 0, errors, pulls, videoQueue, watchImport, publicVideo, exported, toc, drive, commit };
 }
 
 async function main(argv) {

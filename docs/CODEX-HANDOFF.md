@@ -1,10 +1,10 @@
 # Docs Scout — Codex handoff
 
-Date: July 31, 2026 · Prepared by Claude · Status: DRAFT (becomes CONFIRMED in the review log below)
+Date: August 3, 2026 · Status: Sections 1–10 built; Section 11 remains
 
-You are taking over an 11-section build at the start of **Section 8**. Sections 1–7 are done,
-tested and live. Read this whole file, including the **Handoff review log** at the bottom,
-before touching anything.
+This began as the Section 8 takeover handoff. Sections 8–10 have since shipped. Read the
+current-state note below and the plan Build log before Section 11; the long Section 8–10
+requirements are retained as historical acceptance criteria, not unfinished instructions.
 
 ## What this project is
 
@@ -20,10 +20,10 @@ Three deliverables:
 
 1. **Three weekly briefs**, Sunday 08:40 — AI Tools, Web Stack, AI News. **LIVE.**
 2. **Five living guides** in `guides/` — best practice per tool, each with a "Worth adopting
-   (you're not using this yet)" section. **Two of five written; Section 8 is the other three
-   plus the weekly updater.**
+   (you're not using this yet)" section. **LIVE and updated by the Sunday job.**
 3. **A content archive** — full docs and academy courses, videos transcribed, images OCR'd,
-   mirrored to Google Drive and a second private repo. **Sections 9–10, not started.**
+   mirrored to Google Drive and a second private repo. **LIVE: 1,260 indexed items; the
+   auth-walled Academy backlog waits for Anthony's own signed-in extension clicks.**
 
 Plus a same-day alert when something genuinely major lands, and silence otherwise. **LIVE.**
 
@@ -44,7 +44,9 @@ Plus a same-day alert when something genuinely major lands, and silence otherwis
 | **Briefs survive an AI outage** | Forced-failure run with a bogus model: both briefs fell back to the raw fact list, still saved, and the real banner and phone push still fired. |
 | **Corpora are downloaded** | `data/corpus/claude-code/` = 174 docs pages + 22 Anthropic Academy courses (6.8 MB). `data/corpus/codex/` = 132 docs pages + 12 OpenAI Academy courses (1.5 MB). 6 Codex pages skipped and counted: 5 real 404s, 1 served as `text/html` despite being listed as markdown. |
 | **Two guides are written** | `guides/claude-code.md` and `guides/codex.md`, each with `.map.json`. **All 78 distinct URLs in the Codex guide were fetched: every one HTTP 200 + `text/html`.** |
-| **Test suite** | `npm test` → **332 passing, 0 failing.** No network, no `gh`, no tokens, no subprocesses, no real notifications. |
+| **Test suite** | `npm test` → **364 passing, 0 failing.** No network, no `gh`, no tokens, no real notifications. |
+| **Archive + Drive** | `npm run archive:verify` → 1,260/1,260 manifest entries, TOC, local archive, Drive Text Archive, beside-media text and media paths all verified. |
+| **Real media path** | Public Supabase YouTube video downloaded to Drive, transcribed with mlx-whisper large-v3 (125 segments, 1,702 readable words), copied to the private archive and indexed. Real Vision OCR extracted 51 lines from a rendered README screenshot and followed the same path. |
 | **Watchman would notice either job dying** | Both registered in `/Users/anthony/Projects/watchman/config.json` (daily 30h, weekly 200h) with `job_to_label` entries. |
 
 ### ASSUMED — believed, not proven
@@ -63,13 +65,20 @@ Plus a same-day alert when something genuinely major lands, and silence otherwis
 
 ### In progress, and exactly where it stops
 
-**Section 7 finished immediately before this handoff.** The pipeline, the two guides, the
-docs and 52 new tests are committed (`72a9319`). If anything in `guides/` is uncommitted when
-you start, it is the final rebuild — commit it as `Section 7: the first two living guides`.
-
-Nothing else is half-done. Sections 8–11 have not been started.
+Sections 8 and 9 are complete. Section 10 implementation and live public-media/OCR checks
+are complete; the first fresh read-only review found five blockers, all now corrected in the
+working tree. A second fresh read-only review remains the final gate before commit/push.
+Thirty auth-walled queue entries remain intentionally manual (22 Anthropic courses, then 8
+OpenAI videos). Video Transcriber now supports both exact Academy domains without forwarding
+their cookies. The first real signed-in Anthropic course capture still needs Anthony's own
+Chrome sign-in and click; Docs Scout does not bypass login or accept cookie files. Section 11 is the only build
+section after that.
 
 ## Remaining work
+
+> **Current note (August 3):** Items 1–3 below are preserved historical requirements and
+> have been implemented. Do not rebuild them. Continue with item 4, Section 11, only after
+> Section 10's fresh reviewer reports no unresolved high-impact finding.
 
 Work these **in order**. Each is one section of the plan at
 `/Users/anthony/.claude/plans/i-want-you-to-cozy-journal.md` — **read the whole plan and its
@@ -179,7 +188,9 @@ appending to the plan's Build log. Do not run several sections in one session.
      Vision).
    - **Done when:** one public YouTube video goes download → transcribe → TOC row → Drive; one
      auth-walled course video goes through the manual-assist path; one screenshot is OCR'd;
-     the transcripts are readable. Anything Anthony must click himself is listed for him.
+     the transcripts are readable. Anything Anthony must click himself is listed for him. Two
+     captures sharing both a source URL and title must still have distinct repo paths and hashes;
+     `upsertArtifact()` must reject a repo-path collision before writing archive text.
 
    **Start by reading the LIVE Plaud pipeline and copying its exact invocation** rather than
    inventing one. It is at `/Users/anthony/Projects/personal-plaud` (see its
@@ -195,6 +206,12 @@ appending to the plan's Build log. Do not run several sections in one session.
    Section 10 also needs Anthony to pick the auth-walled course to test with, and to do the
    clicking himself. **Do not automate a login and do not use his browser cookies without him
    saying so** — the plan's manual-assist queue plus a watch folder is the honest path.
+
+   **Reviewer corrections (August 3):** Video Transcriber 1.7 adds exact Anthropic/OpenAI
+   Academy manifest/content-script support without Academy cookie forwarding; Media rejects
+   descendant and final-target symlinks/realpath escapes; unreadable text is stopped before
+   persistence; Docs Scout's cookie-file option was removed; Sunday attempts one public item
+   with bounded backoff; manual courses remain partial after every capture.
 
 4. **Section 11 — adversarial review and the finish line. NOT BEFORE AUG 4, 2026** per the
    plan (Codex's subscription was expected to be exhausted until then; **it reset early and
@@ -228,7 +245,7 @@ appending to the plan's Build log. Do not run several sections in one session.
 ```bash
 cd /Users/anthony/Projects/docs-scout
 
-npm test                                          # 332 tests, no network, no tokens
+npm test                                          # 364 tests, no network, no tokens
 
 node collector/main.mjs --mode daily --dry-run    # the fetch half only
 node collector/main.mjs --mode weekly --dry-run
@@ -334,7 +351,7 @@ the CLI authenticate the wrong way and fail.
 | `/Users/anthony/Library/LaunchAgents/com.anthony.docs-scout-{daily,weekly}.plist` | The installed jobs. `launchd/` in this repo is the source of truth — edit there, copy, reload. |
 | `/Users/anthony/Library/Logs/docs-scout/{daily,weekly}.log` | Job logs. |
 | `/Users/anthony/Automation/heartbeats.jsonl` | One line per run. `ok:false` means degraded, and says why. |
-| `/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/Docs Scout/` | Word copies of the briefs. Section 9 mirrors the archive here. **Never `git init` inside the Drive mount.** |
+| `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/` | Word copies of the briefs. Section 9 mirrors the archive here. **Never `git init` inside the Drive mount.** |
 | `data/` | Gitignored and regenerable: `state/`, `ledger/`, `facts/`, `corpus/`, `guide-build/`. Deleting it costs one noisy run. |
 | Skill: `/Users/anthony/.claude/skills/anthony-projects-map/` | Every project in `~/Projects` — stack, URL, branch warnings. |
 | Skill: `/Users/anthony/.claude/skills/building-apps-for-anthony/` | How to build and hand off anything for Anthony. |
@@ -345,9 +362,8 @@ the CLI authenticate the wrong way and fail.
 | `/Users/anthony/.claude/policy/SHARED-INSTRUCTIONS.md` | Anthony's operating policy, including the ADHD reply rules. |
 | <https://github.com/lovelaceaml-hub/docs-scout> | This repo, private. **`git log origin/main..main` before you start** — the local branch is occasionally ahead, and the GitHub copy alone is not guaranteed to be a complete takeover copy. The authority is the local working tree at `/Users/anthony/Projects/docs-scout`. |
 
-**Paths that do not exist yet, and are supposed to not exist.** Codex's review of this document
-correctly listed these as missing; they are Sections 8–10's outputs, named here so you know
-what to create rather than what to look for: `guides/{vercel,supabase,local-free-ai}.md` (+
+**Historical missing-path note.** Codex's first review correctly listed these as absent at
+the time; they now exist as Sections 8–10 outputs: `guides/{vercel,supabase,local-free-ai}.md` (+
 their `.map.json`), `writer/guide-update.mjs`, `data/guide-inbox/`,
 `/Users/anthony/Projects/docs-scout-archive/`, `ARCHIVE-TOC.md`, `archive/toc.mjs`,
 `archive/sync-drive.mjs`, `archive/videos.mjs`, `archive/transcribe.mjs`, `archive/ocr.mjs`.
@@ -361,7 +377,7 @@ different statements and the distinction matters.
 | Claude (triage, alerts, briefs, guide reduce) | `claude` CLI session | run `claude` once |
 | Codex (map fallback, Section 11 review) | `codex` CLI session | `codex exec -m gpt-5.6-sol -` with a trivial prompt |
 | Antigravity (guide map pass) | `agy` CLI session | `agy models` |
-| Google Drive (Word copies, Section 9 mirror) | the CloudStorage mount being signed in | `ls "/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/"` |
+| Google Drive (Word copies, Section 9 mirror) | the CloudStorage mount being signed in | `ls "/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/"` |
 | ntfy phone push | topic read **at runtime** from `/Users/anthony/Projects/the-room/config/config.json` (`.ntfy`) | never copy it into this repo |
 | Auth-walled academy videos (Section 10) | Anthony's own browser session | the plan's manual-assist path; do not automate a login |
 
