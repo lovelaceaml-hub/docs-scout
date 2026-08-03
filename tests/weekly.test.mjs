@@ -90,7 +90,7 @@ test("a real week writes three briefs, sends exactly one ping, and commits", asy
   assert.match(s.calls.notify[0].body, /AI Tools 1 · Web Stack 1 · AI News 0/);
   assert.match(s.calls.notify[0].body, /Google Drive/);
   assert.equal(s.calls.commit.length, 1);
-  assert.deepEqual(s.calls.commit[0].paths, ["digests"]);
+  assert.deepEqual(s.calls.commit[0].paths, ["digests", "guides", "ARCHIVE-TOC.md"]);
   for (const id of ["ai-tools", "web-stack", "ai-news"]) {
     assert.ok(fs.existsSync(path.join(digestsDir, `2026-08-02-${id}.md`)), `${id} brief saved`);
   }
@@ -358,4 +358,33 @@ test("the weekly guide updater feeds its completed changes into the matching bri
   });
   assert.deepEqual(seen.find((x) => x.id === "web-stack").guideUpdates, [{ guide: "Vercel", summary: "filed one item", section: "safety", brief: "web-stack" }]);
   assert.deepEqual(seen.find((x) => x.id === "ai-tools").guideUpdates, []);
+});
+
+test("the weekly run refreshes the archive after delivery and reports an archive failure in its heartbeat", async () => {
+  const dataDir = tmpDataDir();
+  seedWeek(dataDir, [fact()]);
+  const order = [];
+  const s = stubs({
+    notifyFn: async () => {
+      order.push("notify");
+      return { banner: true, ntfy: true };
+    },
+  });
+  const summary = await runWeekly({
+    config: { archive: { repository: "/archive" } },
+    now: "2026-08-02T08:40:00.000Z",
+    dataDir,
+    digestsDir: path.join(dataDir, "digests"),
+    collectFirst: false,
+    collect: noCollect,
+    ...s,
+    archiveFn: async () => {
+      order.push("archive");
+      return { ok: false, errors: ["Drive mirror unavailable"] };
+    },
+  });
+  assert.deepEqual(order, ["notify", "archive"]);
+  assert.equal(summary.archive.ok, false);
+  assert.equal(s.calls.heartbeat[0].ok, false);
+  assert.match(s.calls.heartbeat[0].detail, /Drive mirror unavailable/);
 });

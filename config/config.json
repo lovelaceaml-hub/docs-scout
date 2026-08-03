@@ -40,7 +40,11 @@
   },
 
   "archive": {
-    "_comment": "What archive/pull-docs.mjs downloads. Deliberately SEPARATE from sources.docs-pages even though both start at an llms.txt: the watcher polls a rotating slice to spot changes, this pulls everything once to build a guide from. Mixing them would mean one knob doing two jobs.",
+    "_comment": "What archive/pull-docs.mjs downloads and what the Sunday archive refresh mirrors. Deliberately SEPARATE from sources.docs-pages even though both start at an llms.txt: the watcher polls a rotating slice to spot changes, this pulls everything to preserve the full text.",
+    "repository": "/Users/anthony/Projects/docs-scout-archive",
+    "repositoryWeb": "https://github.com/lovelaceaml-hub/docs-scout-archive",
+    "products": ["claude-code", "codex", "vercel", "supabase"],
+    "driveSubfolder": "Text Archive",
     "corpora": [
       {
         "id": "claude-code",
@@ -68,13 +72,13 @@
         "academy": {
           "label": "OpenAI Academy",
           "listings": [
-            "https://academy.openai.com/en/public/content",
-            "https://academy.openai.com/en/public/events",
+            "https://academy.openai.com/public/content",
+            "https://academy.openai.com/public/events",
             "https://academy.openai.com/"
           ],
-          "include": "^https://academy\\.openai\\.com/en/public/(?:videos|events|clubs)/[a-z0-9][a-z0-9-]{4,}$",
-          "_note": "Probed 2026-07-31: the real link shapes are /videos/<slug>, /events/<slug> and /clubs/<slug>. Most of it is general AI-literacy material rather than Codex teaching — the map pass is told what Anthony uses and simply finds little here, which is the honest answer rather than a broken adapter.",
-          "maxItems": 25,
+          "include": "^https://academy\\.openai\\.com/(?:en/)?public/(?:(?:videos|events|resources)/[^/?#]+|clubs/[^/?#]+/(?:videos|events|resources)/[^/?#]+)$",
+          "_note": "OpenAI removed /en from its canonical public URLs in August 2026 and mixes direct content with club-nested content. Both old and new shapes remain accepted so a redirect cannot erase the catalog.",
+          "maxItems": 200,
           "maxTextChars": 20000
         }
       },
@@ -315,8 +319,8 @@
       "modes": ["weekly"],
       "_note": "Three overlapping listing pages; de-duplicated by URL. Anchor text is the format and club, not the title — the title comes from og:title on a follow-up fetch.",
       "listings": [
-        "https://academy.openai.com/en/public/events",
-        "https://academy.openai.com/en/public/content",
+        "https://academy.openai.com/public/events",
+        "https://academy.openai.com/public/content",
         "https://academy.openai.com/"
       ],
       "newItemLimit": 8

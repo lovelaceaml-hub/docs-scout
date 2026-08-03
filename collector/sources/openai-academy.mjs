@@ -30,7 +30,7 @@ export const tier = "official";
 export const modes = ["weekly"];
 
 const BASE = "https://academy.openai.com/";
-const INCLUDE = /^https:\/\/academy\.openai\.com\/en\/public\/clubs\/[^/]+\/(events|resources)\/[^/]+$/i;
+const INCLUDE = /^https:\/\/academy\.openai\.com\/(?:en\/)?public\/(?:(?:videos|events|resources)\/[^/?#]+|clubs\/[^/?#]+\/(?:videos|events|resources)\/[^/?#]+)$/i;
 const SHELL_TITLE = "OpenAI Academy";
 
 /** "codex-bootcamp-201-team-workflows-a3krsush07" → "Codex bootcamp 201 team workflows". */
@@ -53,7 +53,7 @@ async function describe(ctx, url) {
   return {
     missing: false,
     // "Codex bootcamp 201: Team workflows - Event | OpenAI Academy" → the useful half.
-    title: ogTitle.replace(/\s*(?:-\s*(?:Event|Resource)\s*)?\|\s*OpenAI Academy\s*$/i, "").trim(),
+    title: ogTitle.replace(/\s*(?:-\s*(?:Event|Resource|Video)\s*)?\|\s*OpenAI Academy\s*$/i, "").trim(),
     description: (metaContent(res.body, "og:description") || "").slice(0, 900),
   };
 }

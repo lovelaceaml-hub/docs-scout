@@ -130,6 +130,34 @@ function normalisePage(body, format) {
   return normalise(body);
 }
 
+async function recoverAcademyPages(outDir) {
+  const dir = path.join(outDir, "academy");
+  if (!fs.existsSync(dir)) return [];
+  const pages = [];
+  for (const name of fs.readdirSync(dir).filter((file) => file.endsWith(".md")).sort()) {
+    const file = path.join(dir, name);
+    const text = fs.readFileSync(file, "utf8");
+    const source = text.match(/^Source:\s+(https?:\/\/\S+)\s*$/m)?.[1];
+    if (!source) continue;
+    const base = path.basename(name, ".md");
+    pages.push({
+      slug: `academy--${base}`,
+      file: path.relative(outDir, file),
+      url: source,
+      mdUrl: source,
+      finalUrl: source,
+      title: firstHeading(text) || base,
+      section: "Academy",
+      description: "",
+      kind: "academy",
+      bytes: text.length,
+      sha256: await contentHash(text),
+      fetchedAt: fs.statSync(file).mtime.toISOString(),
+    });
+  }
+  return pages;
+}
+
 function manualEntries(corpus) {
   return (corpus.manualPages || []).map((page) => ({
     url: page.url,
@@ -183,7 +211,15 @@ export async function pullCorpus({
     const re = new RegExp(corpus.excludePattern);
     entries = entries.filter((e) => !re.test(e.url));
   }
-  entries.push(...manualEntries(corpus));
+  // A publisher can add a formerly-manual supplemental page to its index. Do
+  // not archive it twice merely because our safety-net entry still exists.
+  const indexedUrls = new Set(entries.map((entry) => entry.url));
+  for (const entry of manualEntries(corpus)) {
+    if (!indexedUrls.has(entry.url)) {
+      entries.push(entry);
+      indexedUrls.add(entry.url);
+    }
+  }
   log(`index lists ${parsed.entries.length} page(s); ${entries.length} in scope for this corpus`);
   if (entries.length === 0) {
     throw new Error(`${corpus.url} yielded no pages in scope — the index format has changed, or the filters are wrong`);
@@ -204,7 +240,7 @@ export async function pullCorpus({
   const taken = new Set();
   const pages = [];
   const problems = [];
-  const tally = { ok: 0, cached: 0, missing: 0, "wrong-type": 0, failed: 0 };
+  const tally = { ok: 0, cached: 0, stale: 0, missing: 0, "wrong-type": 0, failed: 0 };
   // A large corpus can outlive an interactive terminal window. Keep a minimal
   // checkpoint after each completed batch: a rerun then reuses the verified
   // pages instead of starting at page one. The final manifest below replaces
@@ -229,6 +265,13 @@ export async function pullCorpus({
     if (res.kind !== "ok") {
       tally[res.kind] = (tally[res.kind] || 0) + 1;
       problems.push({ url: entry.mdUrl, kind: res.kind, why: res.why });
+      // A weekly refresh must never turn a transient network failure into a
+      // deletion from GitHub and Drive. Keep the last verified copy in the
+      // manifest, mark it stale, and try again next Sunday.
+      if (cached && fs.existsSync(file)) {
+        tally.stale += 1;
+        pages.push({ ...cached, slug, file: path.relative(outDir, file), staleBecause: res.why });
+      }
       await sleep(spacingMs);
       continue;
     }
@@ -270,11 +313,40 @@ export async function pullCorpus({
         force,
       });
       for (const p of academy.pages) pages.push(p);
+      // If a listed course page failed, keep its prior verified text. If one
+      // of several listing pages failed, keep every prior course not present
+      // in this partial catalog. A link must vanish from a complete catalog
+      // before its archived text may be removed.
+      const currentAcademyUrls = new Set(academy.pages.map((page) => page.url));
+      const failedAcademyUrls = new Set(academy.failedUrls || []);
+      let previousAcademy = (previous?.pages || []).filter(
+        (page) => page.kind === "academy" && fs.existsSync(path.join(outDir, page.file)),
+      );
+      if (previousAcademy.length === 0 && (failedAcademyUrls.size > 0 || academy.catalogComplete === false)) {
+        previousAcademy = await recoverAcademyPages(outDir);
+      }
+      for (const page of previousAcademy) {
+        const mustKeep = failedAcademyUrls.has(page.url) || (academy.catalogComplete === false && !currentAcademyUrls.has(page.url));
+        if (mustKeep && !currentAcademyUrls.has(page.url)) {
+          pages.push({ ...page, staleBecause: "academy page or listing failed during refresh" });
+        }
+      }
       log(`academy: ${academy.pages.length} item(s) captured`);
     } catch (err) {
-      // The academy is a bonus source; losing it must not cost the docs corpus.
+      // The academy is a bonus source; losing it must not cost the docs corpus
+      // OR erase last week's verified course pages from the durable archive.
+      let previousAcademy = (previous?.pages || []).filter(
+        (page) => page.kind === "academy" && fs.existsSync(path.join(outDir, page.file)),
+      );
+      if (previousAcademy.length === 0) previousAcademy = await recoverAcademyPages(outDir);
+      for (const page of previousAcademy) {
+        pages.push({ ...page, staleBecause: `academy refresh failed: ${err.message}` });
+      }
       problems.push({ url: corpus.academy.url, kind: "failed", why: `academy: ${err.message}` });
-      log(`academy failed (${err.message}) — the docs corpus is unaffected`);
+      log(
+        `academy failed (${err.message}) — the docs corpus is unaffected` +
+          (previousAcademy.length ? `; kept ${previousAcademy.length} last verified academy item(s)` : ""),
+      );
     }
   }
 

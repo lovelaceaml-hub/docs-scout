@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–8 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. Briefs land in [`digests/`](digests/), in Google Drive as Word files, and on GitHub. All five guides are written and the weekly job files useful new practices into them safely. Still to come: the content archive (9–10) and the finish-line review (11).
+- **Status:** In progress — sections 1–9 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. All five guides are written. The full text archive is now versioned in [private GitHub](https://github.com/lovelaceaml-hub/docs-scout-archive), mirrored to Google Drive, and indexed in [ARCHIVE-TOC.md](ARCHIVE-TOC.md). Still to come: video/transcript/OCR capture (10) and the finish-line review (11).
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -113,6 +113,27 @@ facts its triage marks useful; Sunday batches them by guide section, rewrites on
 section, adds a dated entry to **What changed**, and gives the matching brief a short update.
 If the model or an anchor check fails, the guide stays byte-for-byte unchanged and the inbox
 waits for the next Sunday. Facts that do not fit a section are kept verbatim in **Recently noted**.
+
+## The content archive
+
+[ARCHIVE-TOC.md](ARCHIVE-TOC.md) indexes every preserved text item: **1,258 rows** across
+Claude Code, Codex, Vercel and Supabase documentation plus their public Academy/learning
+pages and generated course catalogs. Each row opens the private GitHub copy, names the
+matching Google Drive path, links to the original, and records when it was captured and last
+changed.
+
+The text lives in the separate private
+[docs-scout-archive repository](https://github.com/lovelaceaml-hub/docs-scout-archive), not
+in this automation repo. Google Drive mirrors it under `My Drive/Docs Scout/Text Archive/`.
+Every Sunday refreshes every indexed page, updates the TOC, mirrors Drive, and commits the
+archive. A temporary source failure keeps the last verified page instead of deleting it.
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run archive:verify
+```
+
+That command checks the TOC, local repository and Drive mirror byte-for-byte. Video,
+transcript and OCR rows arrive in Section 10; this section is the complete text archive.
 
 ## The rule that keeps it honest
 

@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/** Weekly full-text refresh: pull -> export -> TOC -> Drive -> private GitHub. */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { pullCorpus } from "./pull-docs.mjs";
+import { exportTextArchive } from "./export-text.mjs";
+import { buildToc } from "./toc.mjs";
+import { syncArchiveToDrive } from "./sync-drive.mjs";
+import { commitAndPush } from "../writer/lib/gitCommit.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export async function refreshTextArchive({
+  config,
+  dataDir = path.join(ROOT, "data"),
+  projectRoot = ROOT,
+  pull = true,
+  syncDrive = true,
+  push = true,
+  pullFn = pullCorpus,
+  exportFn = exportTextArchive,
+  tocFn = buildToc,
+  driveFn = syncArchiveToDrive,
+  commitFn = commitAndPush,
+  now = new Date(),
+  log = () => {},
+} = {}) {
+  const archiveCfg = config.archive || {};
+  const selected = new Set(archiveCfg.products || []);
+  const corpora = (archiveCfg.corpora || []).filter((corpus) => selected.has(corpus.id));
+  if (!archiveCfg.repository || !archiveCfg.repositoryWeb || corpora.length === 0) {
+    return { ok: false, errors: ["archive repository/products are not configured"] };
+  }
+  const errors = [];
+  const pulls = [];
+  if (pull) {
+    for (const corpus of corpora) {
+      try {
+        pulls.push(await pullFn({ corpus, http: config.http, dataDir, force: true, log }));
+      } catch (err) {
+        errors.push(`${corpus.id} pull failed: ${err.message}`);
+        log(`archive: ${errors.at(-1)} — keeping the last complete local copy`);
+      }
+    }
+  }
+
+  let exported;
+  let toc;
+  let drive = null;
+  let commit = null;
+  try {
+    exported = exportFn({ dataDir, archiveRoot: archiveCfg.repository, corpora, now, log });
+    toc = tocFn({
+      archiveRoot: archiveCfg.repository,
+      outputFile: path.join(projectRoot, "ARCHIVE-TOC.md"),
+      repositoryWeb: archiveCfg.repositoryWeb,
+      driveRelativeRoot: `My Drive/Docs Scout/${archiveCfg.driveSubfolder || "Text Archive"}`,
+      log,
+    });
+    if (syncDrive) {
+      drive = await driveFn({
+        archiveRoot: archiveCfg.repository,
+        tocFile: toc.file,
+        driveFolder: config.output?.driveFolder,
+        driveSubfolder: archiveCfg.driveSubfolder || "Text Archive",
+        log,
+      });
+    }
+    commit = await commitFn({
+      cwd: archiveCfg.repository,
+      paths: [...corpora.map((c) => c.id), "README.md", "archive-manifest.json"],
+      message: `Refresh text archive — ${new Date(now).toISOString().slice(0, 10)}`,
+      push,
+      log,
+    });
+    if (commit.error) errors.push(commit.error);
+  } catch (err) {
+    errors.push(err.message);
+  }
+  return { ok: errors.length === 0, errors, pulls, exported, toc, drive, commit };
+}
+
+async function main(argv) {
+  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const pull = !argv.includes("--no-pull");
+  const syncDrive = !argv.includes("--skip-drive");
+  const push = !argv.includes("--no-push");
+  const result = await refreshTextArchive({ config, pull, syncDrive, push, log: (m) => process.stderr.write(`${m}\n`) });
+  process.stdout.write(`${JSON.stringify({ ok: result.ok, errors: result.errors, items: result.exported?.items || 0, drive: result.drive?.target || null, commit: result.commit })}\n`);
+  return result.ok ? 0 : 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+}

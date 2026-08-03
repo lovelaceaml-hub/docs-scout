@@ -9,6 +9,8 @@
     "daily:dry": "node collector/main.mjs --mode daily --dry-run",
     "weekly": "node collector/main.mjs --mode weekly",
     "weekly:dry": "node collector/main.mjs --mode weekly --dry-run",
+    "archive": "node archive/refresh.mjs",
+    "archive:verify": "node archive/verify.mjs",
     "test": "node --test 'tests/*.test.mjs'"
   }
 }

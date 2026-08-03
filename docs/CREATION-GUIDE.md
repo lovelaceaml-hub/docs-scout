@@ -708,3 +708,54 @@ present section whose anchor pair has been deleted is a loud error, not a silent
 dry run writes only `data/guide-preview/`; a real run moves successfully filed records to
 `processed.jsonl` only after the guides are written. The weekly brief receives the resulting
 `{ guide, summary, section }` updates, so it can tell Anthony what changed in the guides.
+
+## Section 9 — the durable text archive
+
+Guide corpora used to stop at `data/corpus/`: useful, but gitignored and regenerable. Section
+9 turns the same normalised source text into a separate durable product without mixing two
+repositories or putting large media in Git.
+
+```
+live llms.txt + Academy pages
+          ↓ force-refresh (weekly)
+data/corpus/<product>/manifest.json
+          ↓ archive/export-text.mjs
+/Users/anthony/Projects/docs-scout-archive/<product>/{docs,academy}/
+          ├─ private GitHub history
+          ├─ archive/toc.mjs → docs-scout/ARCHIVE-TOC.md
+          └─ archive/sync-drive.mjs → My Drive/Docs Scout/Text Archive/
+```
+
+`export-text.mjs` owns a deterministic `archive-manifest.json`. A source URL always maps to
+the same readable path; unchanged bytes preserve their capture/change dates; public learning
+pages receive a generated `academy/CATALOG.md`. Cleanup may remove only paths the previous
+manifest said the exporter owned, so a hand-written note in the archive cannot be swept up.
+
+`toc.mjs` renders the manifest, not a second scan. Each of its 1,258 rows carries the private
+GitHub link, exact Drive text path, original source, captured date and last-changed date.
+`verify.mjs` regenerates the expected TOC in memory, checks every manifest hash locally and
+in Drive, compares both full file lists, and checks the Drive TOC byte-for-byte.
+
+### Failure boundaries paid for during the live run
+
+- A forced weekly fetch that temporarily fails keeps the last verified docs page in the
+  manifest. Network failure can make the heartbeat unhealthy; it cannot become a deletion.
+- Academy catalog failure also keeps the last verified course pages. The first live run
+  caught this: OpenAI Academy had removed `/en` from canonical URLs and added direct plus
+  club-nested content shapes. The adapter and archive config now accept both generations.
+  The corrected live pull found 49 public items and captured 44 readable pages.
+- A formerly manual Supabase page that appears in `llms.txt` is deduplicated by source URL,
+  so the JavaScript reference no longer lands twice.
+- `rsync --delete` is allowed only against the basename `Text Archive` under the configured
+  mounted Docs Scout folder. Broad or ambiguous targets fail before `rsync` starts.
+- The Sunday orchestration delivers briefs first. Archive failure is isolated and reported
+  in the weekly heartbeat; it cannot erase or delay the reading Anthony already received.
+
+### Evidence
+
+The real pull archived Claude Code (174 docs + 22 Academy), Codex (132 docs + 44 Academy),
+Vercel (830 docs + 21 Academy), and Supabase (30 docs + 1 learning-feed page), plus one
+generated catalog per product: **1,258 indexed text items**. `npm run archive:verify` checked
+1,258 local and Drive entries with zero failures. The full suite is **356/356**. A focused
+integration test changes a fixture docs page between two weekly refreshes and proves the same
+archive file is rewritten from version one to version two.

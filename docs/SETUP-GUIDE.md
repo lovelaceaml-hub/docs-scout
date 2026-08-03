@@ -200,11 +200,34 @@ Every run appends one line to `~/Automation/heartbeats.jsonl` (`job: "docs-scout
 the daily at a 30-hour expected interval, the weekly at 200 hours. If a morning or a Sunday
 is missed, Watchman says so.
 
+## Refreshing or restoring the text archive
+
+The durable text repository is `/Users/anthony/Projects/docs-scout-archive`, with the private
+remote [lovelaceaml-hub/docs-scout-archive](https://github.com/lovelaceaml-hub/docs-scout-archive).
+Google Drive mirrors it at `/Users/anthony/Library/CloudStorage/GoogleDrive-alovelace144@gmail.com/My Drive/Docs Scout/Text Archive/`.
+Never initialize Git inside the Drive mount.
+
+Run a complete live refresh and verification:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run archive
+cd /Users/anthony/Projects/docs-scout && npm run archive:verify
+```
+
+`npm run archive` refreshes every indexed docs page and public Academy page, exports the
+normalised text, rebuilds `/Users/anthony/Projects/docs-scout/ARCHIVE-TOC.md`, mirrors the
+separate repository with `rsync`, and commits/pushes the archive repo. `archive:verify`
+compares the TOC, manifest, every local hash, every Drive hash, and both full file lists.
+
+To restore after replacing the Mac, clone the private archive beside this project, mount
+Google Drive, then run the refresh. The Drive mirror is generated from the private Git repo;
+it is not a second Git checkout.
+
 ## What the weekly job needs that the daily one does not
 
-- **`git`**, and a working push. The three briefs are committed to `digests/` and pushed on
-  every Sunday run. Only `digests` is ever staged — never `git add -A` — so nothing else in
-  the working tree can be swept into an unattended commit. `GIT_TERMINAL_PROMPT=0` is set,
+- **`git`**, and a working push. The briefs, guides and archive TOC are committed from the
+  main repo; archive text is committed from its own private repo. Only those named paths are
+  staged — never `git add -A`. `GIT_TERMINAL_PROMPT=0` is set,
   so a credential problem fails in seconds with a readable message instead of hanging.
 - **python-docx**, for the Word copies that land in Google Drive. It is installed in the
   python.org 3.13 framework build (`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`),
@@ -215,8 +238,11 @@ is missed, Watchman says so.
   missing the Word step is skipped with a note and the markdown still ships — the code checks
   that the *parent* exists before creating anything, so an unmounted Drive can never turn
   into a folder of orphaned files on the internal disk.
+- **`rsync`**, provided by macOS at `/usr/bin/rsync`, mirrors only into the dedicated
+  `Docs Scout/Text Archive` folder. `--delete` reconciles that controlled mirror; it never
+  targets `My Drive`, `Docs Scout`, or another broad folder.
 
-None of the three is fatal. A failure in any of them is reported in the run's heartbeat as
+None of these is fatal. A failure in any of them is reported in the run's heartbeat as
 `ok:false` and the briefs still exist.
 
 ## Adding a source
@@ -255,7 +281,7 @@ that one off — the surrounding source keeps working.
 cd ~/Projects/docs-scout && npm test
 ```
 
-345 tests, no network and no subprocess — every AI/CLI/curl/osascript boundary is
+356 tests, no network and no model call — every AI/CLI/curl/osascript boundary is
 dependency-injected, so `npm test` never spends a real model call or fires a real
 notification. Live behavior against the real CLIs is checked by hand (see
 `writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.

@@ -11,17 +11,19 @@ Nothing to remember, nothing to open.
   Then you get one alert that day.
 - **Five living guides** in `guides/` stay current on their own, each with a section on
   things worth adopting that you are not using yet.
-- **A full archive** of the docs and academy courses, videos transcribed, on Google Drive
-  and in a private GitHub repo, with a table of contents.
+- **A full text archive** of the docs and public academy/course pages, on Google Drive and
+  in a private GitHub repo, with a table of contents. Video transcription and OCR come next.
 
 ## What works right now
 
-Sections 1–8 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
+Sections 1–9 of 11. **Both jobs are live.** `com.anthony.docs-scout-daily` runs every
 morning at 08:20 and stays silent unless something is genuinely major;
 `com.anthony.docs-scout-weekly` runs **Sunday at 08:40** and writes the three briefs.
 All five guides are written — [Claude Code](../guides/claude-code.md),
 [Codex](../guides/codex.md), [Vercel](../guides/vercel.md),
 [Supabase](../guides/supabase.md), and [Local & free AI](../guides/local-free-ai.md).
+The [content archive table of contents](../ARCHIVE-TOC.md) is also live: 1,258 text items
+are versioned privately and mirrored into Google Drive.
 
 ### How the guides stay current
 
@@ -226,9 +228,11 @@ from the next run.
 
 ## The guides
 
-Two are written so far: **[Claude Code](../guides/claude-code.md)** and
-**[Codex](../guides/codex.md)**. Open either one and read it top to bottom — it is written
-for you, not for a programmer, and it explains each term the first time it appears.
+All five are written: **[Claude Code](../guides/claude-code.md)**,
+**[Codex](../guides/codex.md)**, **[Vercel](../guides/vercel.md)**,
+**[Supabase](../guides/supabase.md)**, and **[Local & free AI](../guides/local-free-ai.md)**.
+Open any one and read it top to bottom — it is written for you, not for a programmer, and
+it explains each term the first time it appears.
 
 Each guide runs in the same order every time, so you always know where to look:
 
@@ -265,6 +269,32 @@ node scripts/build-guide.mjs --product claude-code    # re-read them and rewrite
 Add `--preview` to write to `data/guide-preview/` and leave the real guide alone.
 **Rebuilding overwrites your edits**, so from Section 8 onward the Sunday run will change
 one section at a time instead, and git holds every previous version either way.
+
+## Browsing and checking the content archive
+
+Open **[ARCHIVE-TOC.md](../ARCHIVE-TOC.md)**. It has one row per archived text item, grouped
+by product. **Private text copy** opens the versioned GitHub file; **Drive copy** gives the
+exact path under `My Drive/Docs Scout/Text Archive/`; **Original** opens the publisher.
+
+The archive currently covers Claude Code, Codex, Vercel and Supabase docs plus Anthropic,
+OpenAI and Vercel learning pages and the Supabase learning feed. The OpenAI Academy catalog
+changed shape during the live build; Docs Scout now accepts both its old and current URLs
+and captured 44 current public pages. Sign-in-only video content is Section 10, not silently
+claimed as text.
+
+Every Sunday refreshes the archive after the three briefs are delivered. A changed page
+rewrites the same archive file, so Git shows the exact words that changed. If one page or an
+Academy catalog temporarily fails, the last verified copy stays in place and the next Sunday
+tries again.
+
+To check all 1,258 items against the local archive and Drive:
+
+```bash
+cd /Users/anthony/Projects/docs-scout && npm run archive:verify
+```
+
+An `ok:true` result means every TOC row exists locally and in Drive with the expected hash,
+and the entire Drive file list matches the local archive.
 
 ## Reading a fact sheet
 
@@ -307,6 +337,9 @@ quiet on a weekday, that is the correct outcome, not a broken job.
   Word step is best effort. Check that Google Drive is actually mounted (open
   `~/Library/CloudStorage/`), then run `node writer/weekly.mjs --no-collect` to rebuild
   from what the week already saved, without re-fetching anything.
+- *"The text archive looks incomplete"* — run `npm run archive:verify`. If it names a Drive
+  mismatch, make sure Google Drive is mounted and run `npm run archive` from
+  `/Users/anthony/Projects/docs-scout`; the last verified local and GitHub copies remain safe.
 - *"I want to see today's full run without waiting for 08:20"* — `node writer/daily.mjs
   --dry-run` runs the real thing (fetch, triage, the double-gate) but never sends a real
   notification, so it's safe to run any time.

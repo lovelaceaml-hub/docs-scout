@@ -43,7 +43,7 @@ export function courseMarkdown({ title, description, body, url }) {
  * @param {object} input
  * @param {object} input.academy   config.archive.corpora[].academy
  * @param {string} input.outDir    the corpus folder; files land in <outDir>/academy/
- * @returns {Promise<{pages: object[], notes: string[]}>}
+ * @returns {Promise<{pages: object[], notes: string[], failedUrls: string[], catalogComplete: boolean}>}
  */
 export async function pullAcademy({ academy, outDir, http = {}, log = () => {}, fetchImpl = fetchText, force = false }) {
   const dir = path.join(outDir, "academy");
@@ -53,7 +53,9 @@ export async function pullAcademy({ academy, outDir, http = {}, log = () => {}, 
   const include = new RegExp(academy.include);
   const exclude = academy.exclude ? new RegExp(academy.exclude) : undefined;
   const notes = [];
+  const failedUrls = [];
   const found = new Map();
+  let listingFailures = 0;
   let shellOgTitle = null;
   let shellTitle = null;
 
@@ -62,6 +64,7 @@ export async function pullAcademy({ academy, outDir, http = {}, log = () => {}, 
     try {
       res = await fetchImpl(listing, { expect: "html", http });
     } catch (err) {
+      listingFailures += 1;
       notes.push(`catalogue ${listing} could not be read (${err.kind || "error"})`);
       continue;
     }
@@ -94,17 +97,20 @@ export async function pullAcademy({ academy, outDir, http = {}, log = () => {}, 
     try {
       res = await fetchImpl(course.url, { expect: "html", allow404: true, http });
     } catch (err) {
+      failedUrls.push(course.url);
       notes.push(`${course.url} could not be read (${err.kind || "error"})`);
       await sleep(300);
       continue;
     }
     if (res.missing) {
+      failedUrls.push(course.url);
       notes.push(`${course.url} is linked from the catalogue but 404s`);
       continue;
     }
     const summary = pageSummary(res.body, { maxChars: 1200 });
     const title = summary.title || course.text || course.url;
     if ((shellTitle && title === shellTitle) || (shellOgTitle && title === shellOgTitle)) {
+      failedUrls.push(course.url);
       notes.push(`${course.url} answered 200 wearing the catalogue's own title — treated as missing`);
       continue;
     }
@@ -121,7 +127,7 @@ export async function pullAcademy({ academy, outDir, http = {}, log = () => {}, 
   }
 
   if (pages.length === 0) throw new Error("every course page failed to read");
-  return { pages, notes };
+  return { pages, notes, failedUrls, catalogComplete: listingFailures === 0 };
 }
 
 async function academyPage({ course, slug, file, outDir, text, title }) {

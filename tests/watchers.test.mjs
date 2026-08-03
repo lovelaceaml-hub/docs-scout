@@ -435,6 +435,22 @@ test("an empty channel feed fails loudly instead of reporting nothing", async ()
 
 // -------------------------------------------------------------- openai-academy
 
+test("openai academy accepts current direct and club-nested public URLs", async () => {
+  const state = {};
+  const listing = `
+    <a href="/public/videos/codex-for-beginners-2026-04-22">Video</a>
+    <a href="/public/clubs/builders-etkn1/resources/codex-bootcamp-2026-07-18">Resource</a>
+  `;
+  const ctx = fakeCtx(
+    { listings: ["https://academy.openai.com/public/content"] },
+    { "https://academy.openai.com/public/content": { body: listing, contentType: "text/html" } },
+    { state, mode: "weekly" },
+  );
+  const seeded = await openaiAcademy.collect(ctx);
+  assert.equal(seeded.seenCount, 2);
+  assert.equal(seeded.items.length, 0);
+});
+
 test("openai academy merges its listings and reads the real title from og:title", async () => {
   const url = "https://academy.openai.com/en/public/clubs/builders-etkn1/events/codex-bootcamp-201-team-workflows-a3krsush07";
   const listingA = `<html><head><title>Events</title></head><body><a href="${url}"><style>.css-x{gap:1px}</style>Livestream · Builders</a></body></html>`;

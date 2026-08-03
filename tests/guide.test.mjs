@@ -761,6 +761,103 @@ test("pullCorpus counts the pages it could not use and still writes a manifest",
   assert.ok(fs.existsSync(path.join(dir, "corpus", "demo", "docs", "good.md")));
 });
 
+test("a supplemental page newly present in the index is archived once, not duplicated", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let pageFetches = 0;
+  const url = "https://e.com/docs/reference.md";
+  const manifest = await pullCorpus({
+    corpus: {
+      id: "demo",
+      label: "Demo",
+      url: "https://e.com/llms.txt",
+      manualPages: [{ title: "Reference fallback", url }],
+    },
+    dataDir: dir,
+    spacingMs: 0,
+    fetchImpl: async (requested) => {
+      if (requested.endsWith("llms.txt")) return { body: `# Docs\n\n- [Reference](${url}): full reference`, finalUrl: requested };
+      pageFetches += 1;
+      return { body: "# Reference\n\nThe complete reference has enough real documentation text to pass the missing-page guard.", finalUrl: requested };
+    },
+  });
+  assert.equal(manifest.pages.length, 1);
+  assert.equal(pageFetches, 1);
+});
+
+test("a forced refresh keeps the last verified page when one source fetch fails", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const index = "# Docs\n\n- [Good](https://e.com/docs/good.md): fine\n";
+  await pullCorpus({
+    corpus: { id: "demo", label: "Demo", url: "https://e.com/llms.txt" },
+    dataDir: dir,
+    spacingMs: 0,
+    fetchImpl: async (url) => ({ body: url.endsWith("llms.txt") ? index : "# Good\n\nVerified copy with enough real documentation text to pass the missing-page guard.", finalUrl: url }),
+  });
+  const refreshed = await pullCorpus({
+    corpus: { id: "demo", label: "Demo", url: "https://e.com/llms.txt" },
+    dataDir: dir,
+    spacingMs: 0,
+    force: true,
+    fetchImpl: async (url) => {
+      if (url.endsWith("llms.txt")) return { body: index, finalUrl: url };
+      throw new Error("temporary network failure");
+    },
+  });
+  assert.equal(refreshed.pages.length, 1);
+  assert.equal(refreshed.counts.stale, 1);
+  assert.match(fs.readFileSync(path.join(dir, "corpus", "demo", "docs", "good.md"), "utf8"), /Verified copy/);
+});
+
+test("an academy catalog failure keeps the last verified course pages", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const corpusRoot = path.join(dir, "corpus", "demo");
+  fs.mkdirSync(path.join(corpusRoot, "academy"), { recursive: true });
+  fs.writeFileSync(path.join(corpusRoot, "academy", "course.md"), "# Course\n\nSource: https://academy.example/course\n\nLast verified lesson text.");
+  fs.writeFileSync(
+    path.join(corpusRoot, "manifest.json"),
+    JSON.stringify({ pages: [] }),
+  );
+  const index = "# Docs\n\n- [Good](https://e.com/docs/good.md): fine\n";
+  const manifest = await pullCorpus({
+    corpus: { id: "demo", label: "Demo", url: "https://e.com/llms.txt", academy: { url: "https://academy.example" } },
+    dataDir: dir,
+    spacingMs: 0,
+    force: true,
+    fetchImpl: async (url) => ({ body: url.endsWith("llms.txt") ? index : "# Good\n\nEnough real documentation text to pass the missing-page guard.", finalUrl: url }),
+    academyImpl: async () => { throw new Error("catalog markup changed"); },
+  });
+  assert.equal(manifest.pages.filter((page) => page.kind === "academy").length, 1);
+  assert.match(manifest.pages.find((page) => page.kind === "academy").staleBecause, /catalog markup changed/);
+  assert.equal(manifest.pages.find((page) => page.kind === "academy").url, "https://academy.example/course");
+});
+
+test("one academy course-page failure keeps that course while refreshing the others", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const corpusRoot = path.join(dir, "corpus", "demo");
+  fs.mkdirSync(path.join(corpusRoot, "academy"), { recursive: true });
+  fs.writeFileSync(path.join(corpusRoot, "academy", "old.md"), "# Old course\n\nSource: https://academy.example/old\n\nLast verified lesson text.");
+  fs.writeFileSync(
+    path.join(corpusRoot, "manifest.json"),
+    JSON.stringify({ pages: [{ kind: "academy", file: "academy/old.md", slug: "academy--old", url: "https://academy.example/old", title: "Old course" }] }),
+  );
+  const index = "# Docs\n\n- [Good](https://e.com/docs/good.md): fine\n";
+  const manifest = await pullCorpus({
+    corpus: { id: "demo", label: "Demo", url: "https://e.com/llms.txt", academy: { url: "https://academy.example" } },
+    dataDir: dir,
+    spacingMs: 0,
+    force: true,
+    fetchImpl: async (url) => ({ body: url.endsWith("llms.txt") ? index : "# Good\n\nEnough real documentation text to pass the missing-page guard.", finalUrl: url }),
+    academyImpl: async () => ({ pages: [], notes: ["old failed"], failedUrls: ["https://academy.example/old"], catalogComplete: true }),
+  });
+  const kept = manifest.pages.find((page) => page.url === "https://academy.example/old");
+  assert.ok(kept);
+  assert.match(kept.staleBecause, /academy page or listing failed/);
+});
+
 test("a corpus that yields no pages is a loud failure, not an empty manifest", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

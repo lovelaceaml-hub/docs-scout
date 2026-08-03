@@ -41,6 +41,7 @@ import { copyBriefsToDrive, defaultDriveFolder } from "./lib/driveCopy.mjs";
 import { commitAndPush } from "./lib/gitCommit.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
 import { runGuideUpdates } from "./guide-update.mjs";
+import { refreshTextArchive } from "../archive/refresh.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -121,6 +122,7 @@ export async function runWeekly({
   driveFn = copyBriefsToDrive,
   commitFn = commitAndPush,
   guideUpdateFn = runGuideUpdates,
+  archiveFn = refreshTextArchive,
   log = () => {},
 } = {}) {
   const summary = {
@@ -129,6 +131,7 @@ export async function runWeekly({
     briefs: [],
     notified: null,
     drive: null,
+    archive: null,
     commit: null,
     failures: 0,
     error: null,
@@ -271,10 +274,23 @@ export async function runWeekly({
       log("weekly: nothing changed anywhere this week — no ping (silence means healthy)");
     }
 
-    // 8. The briefs are a committed deliverable.
+    // 8. Refresh the separate text archive only after the briefs have been
+    // delivered. A slow or failed archive must never delay or erase them; it
+    // does make the heartbeat unhealthy so Watchman can report the exact leg.
+    if (config.archive?.repository) {
+      try {
+        summary.archive = await archiveFn({ config, dataDir, projectRoot: repoRoot, log });
+        if (!summary.archive?.ok) log(`weekly: archive refresh incomplete (${(summary.archive?.errors || []).join("; ")})`);
+      } catch (err) {
+        summary.archive = { ok: false, errors: [err.message] };
+        log(`weekly: archive refresh failed (${err.message})`);
+      }
+    }
+
+    // 9. Briefs, guide edits and the TOC are committed deliverables.
     summary.commit = await commitFn({
       cwd: repoRoot,
-      paths: ["digests"],
+      paths: ["digests", "guides", "ARCHIVE-TOC.md"],
       message: `Weekly briefs — ${datePrefix} (${counts})`,
       log,
     });
@@ -286,13 +302,15 @@ export async function runWeekly({
     pruneOldRuns({ dataDir, now, keepDays: config.factsheet?.keepDays ?? 90, log });
 
     const fallbacks = written.filter((w) => w.usedFallback).length;
-    const ok = failures.length === 0 && fallbacks === 0 && !summary.commit?.error;
+    const archiveError = summary.archive && !summary.archive.ok ? (summary.archive.errors || ["archive refresh failed"]).join("; ") : null;
+    const ok = failures.length === 0 && fallbacks === 0 && !summary.commit?.error && !archiveError;
     heartbeat(
       ok,
       `${summary.factCount} fact(s) this week -> ${counts}` +
         `${fallbacks ? `; ${fallbacks} brief(s) fell back to the raw list` : ""}` +
         `${failures.length ? `; ${failures.length} source(s) failed` : ""}` +
-        `${summary.commit?.error ? `; ${summary.commit.error}` : ""}`,
+        `${summary.commit?.error ? `; ${summary.commit.error}` : ""}` +
+        `${archiveError ? `; archive: ${archiveError}` : ""}`,
     );
     return summary;
   } catch (err) {
