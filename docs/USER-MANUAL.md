@@ -24,7 +24,7 @@ All five guides are written — [Claude Code](../guides/claude-code.md),
 [Codex](../guides/codex.md), [Vercel](../guides/vercel.md),
 [Supabase](../guides/supabase.md), and [Local & free AI](../guides/local-free-ai.md).
 The [content archive table of contents](../ARCHIVE-TOC.md) is also live: 1,258 docs/Academy
-items plus the first verified video transcript and screenshot OCR item are versioned
+items plus two verified video transcripts and one screenshot OCR item are versioned
 privately and mirrored into Google Drive.
 
 ### How the guides stay current
@@ -303,6 +303,9 @@ and the entire Drive file list matches the local archive.
 Docs Scout has queued 22 Anthropic Academy courses first, then 8 current OpenAI Academy
 video pages. The first recommended course is
 [Claude Code 101](https://anthropic.skilljar.com/claude-code-101).
+The first signed-in capture is already complete: **Steering Long Sessions** from Claude Code
+in Action is stored in Drive and indexed in the [archive TOC](../ARCHIVE-TOC.md). Use the same
+steps below whenever you want another lesson preserved.
 
 Before the first Academy capture after this update, type `chrome://extensions` into Chrome,
 find **Video Transcriber**, and click its circular **Reload** button once. This loads version

@@ -791,7 +791,10 @@ browser-cookie or cookie-file path. Sunday consumes at most one eligible public 
 use bounded 1-hour, 4-hour and 12-hour backoff before `needs-review`. Account pages use only
 the Video Transcriber watch-folder path. After each lesson import, their queue row remains
 `partial` and the generated instructions stay visible so several videos sharing one course URL
-are never hidden. Transcript archive filenames include the final Drive media filename plus a
+are never hidden. Anthropic Skilljar reports a parent course URL in its catalog but an exact
+numeric lesson URL in the transcript. The importer accepts only that strict same-origin,
+parent-plus-one-numeric-segment relationship, rejects broader prefix matches, and keeps the exact
+lesson URL in archive provenance. Transcript archive filenames include the final Drive media filename plus a
 stable hash of that final media path. `upsertArtifact()` rejects a repo-path collision before it
 writes any text, so repeated course URLs and repeated lesson titles cannot overwrite each other.
 
@@ -824,5 +827,7 @@ provenance. Manual-assist integration tests move matched video/Markdown pairs ou
 URL. A regression imports two captures with the same source URL and the same transcript title,
 then proves separate archive files, manifest paths, content hashes and a green archive verification.
 Video Transcriber now has exact-domain Anthropic/OpenAI Academy content-script support,
-but the connected Chrome session was signed out of Anthropic Academy, so no live signed-in
-capture is claimed. Anthony's sign-in and one deliberate lesson capture remain required.
+and the signed-in Anthropic Academy course was verified in Chrome. Its **Steering Long Sessions**
+lesson completed the real 3:45 video → 77-segment local mlx-whisper transcript → Manual Inbox →
+Drive/archive/TOC path. The course remains `partial`, the exact numeric lesson URL is preserved,
+and the queue's deterministic readability result is stored with the capture.

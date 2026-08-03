@@ -262,6 +262,35 @@ function uniqueTarget(folder, stem, ext) {
   return target;
 }
 
+function normalizedSourceUrl(value) {
+  try {
+    const url = new URL(value);
+    url.hash = "";
+    url.search = "";
+    url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function manualQueueItem(items, sourceUrl) {
+  const captured = normalizedSourceUrl(sourceUrl);
+  if (!captured) return null;
+  const exact = items.filter((item) => normalizedSourceUrl(item.sourceUrl)?.href === captured.href);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1 || captured.hostname !== "anthropic.skilljar.com") return null;
+
+  const courseMatches = items.filter((item) => {
+    if (item.mode !== "manual-assist") return false;
+    const course = normalizedSourceUrl(item.sourceUrl);
+    if (!course || course.origin !== captured.origin || course.pathname === "/") return false;
+    const lessonSuffix = captured.pathname.slice(course.pathname.length);
+    return captured.pathname.startsWith(`${course.pathname}/`) && /^\/\d+$/.test(lessonSuffix);
+  });
+  return courseMatches.length === 1 ? courseMatches[0] : null;
+}
+
 export async function importWatchFolder({ config, dataDir = path.join(ROOT, "data"), refreshIndexes = true, cloudStorageRoot, log = () => {} }) {
   const paths = queuePaths({ config, dataDir, cloudStorageRoot });
   const queue = readJson(paths.queueFile, null) || refreshQueue({ config, dataDir, cloudStorageRoot }).queue;
@@ -277,7 +306,7 @@ export async function importWatchFolder({ config, dataDir = path.join(ROOT, "dat
     assertSafeMediaPath(paths.mediaRoot, transcriptSource);
     const text = fs.readFileSync(transcriptSource, "utf8");
     const meta = transcriptMetadata(text);
-    const item = queue.items.find((row) => row.sourceUrl === meta.sourceUrl);
+    const item = manualQueueItem(queue.items, meta.sourceUrl);
     if (!item) { results.push({ ok: false, mediaFile: mediaSource, error: `no queued course matches transcript Source: ${meta.sourceUrl || "missing"}` }); continue; }
     const readability = assessTranscriptText(text);
     if (!readability.readable) {
@@ -294,9 +323,9 @@ export async function importWatchFolder({ config, dataDir = path.join(ROOT, "dat
     fs.renameSync(mediaSource, mediaTarget);
     try {
       fs.renameSync(transcriptSource, transcriptTarget);
-      const registered = await registerTranscript({ config, product: item.product, title: meta.title || item.title, sourceUrl: item.sourceUrl, mediaFile: mediaTarget, transcriptText: text, readability, language: meta.language, engine: meta.engine, refreshIndexes: false, cloudStorageRoot, log });
-      item.captures = [...(item.captures || []), { mediaFile: mediaTarget, transcriptFile: registered.file }];
-      updateQueueItem(paths.queueFile, item.id, { status: "partial", mediaFile: mediaTarget, transcriptFile: registered.file, captures: item.captures, lastError: "" });
+      const registered = await registerTranscript({ config, product: item.product, title: meta.title || item.title, sourceUrl: meta.sourceUrl, mediaFile: mediaTarget, transcriptText: text, readability, language: meta.language, engine: meta.engine, refreshIndexes: false, cloudStorageRoot, log });
+      item.captures = [...(item.captures || []), { sourceUrl: meta.sourceUrl, mediaFile: mediaTarget, transcriptFile: registered.file }];
+      updateQueueItem(paths.queueFile, item.id, { status: "partial", mediaFile: mediaTarget, transcriptFile: registered.file, captures: item.captures, readability, lastError: "" });
       results.push({ ok: true, id: item.id, mediaFile: mediaTarget, transcriptFile: registered.file });
     } catch (error) {
       // Keep both files together in their durable Drive destination. The queue
@@ -355,4 +384,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }).catch((error) => { process.stderr.write(`${error.stack || error}\n`); process.exitCode = 1; });
 }
 
-export const _internal = { MAX_PUBLIC_ATTEMPTS, MEDIA_EXTENSIONS, PUBLIC_RETRY_BACKOFF_MS, execFileP, failurePatch, hashId, readJson, supabaseVideos, writeJsonAtomic };
+export const _internal = { MAX_PUBLIC_ATTEMPTS, MEDIA_EXTENSIONS, PUBLIC_RETRY_BACKOFF_MS, execFileP, failurePatch, hashId, manualQueueItem, readJson, supabaseVideos, writeJsonAtomic };

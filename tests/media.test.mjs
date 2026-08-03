@@ -82,19 +82,33 @@ test("manual watch-folder import moves a real pair, registers provenance and kee
   const queue = refreshQueue({ config, dataDir, cloudStorageRoot: root });
   fs.mkdirSync(queue.manualInbox, { recursive: true });
   const item = queue.queue.items.find((row) => row.product === "claude-code");
+  const lessonUrl = `${item.sourceUrl}/486901`;
   const media = path.join(queue.manualInbox, "Claude Code lesson.mp4");
   fs.writeFileSync(media, "fake-media");
-  fs.writeFileSync(path.join(queue.manualInbox, "Claude Code lesson.md"), `# Claude Code lesson\n\n- **Source:** ${item.sourceUrl}\n- **Language:** English\n- **Transcribed with:** mlx-whisper (Apple GPU)\n\n---\n\n**[00:00:00]** This is a readable manual assist transcript with enough distinct spoken words to prove the lesson was captured clearly and can be searched safely later.\n`);
+  fs.writeFileSync(path.join(queue.manualInbox, "Claude Code lesson.md"), `# Claude Code lesson\n\n- **Source:** ${lessonUrl}\n- **Language:** English\n- **Transcribed with:** mlx-whisper (Apple GPU)\n\n---\n\n**[00:00:00]** This is a readable manual assist transcript with enough distinct spoken words to prove the lesson was captured clearly and can be searched safely later.\n`);
   const result = await importWatchFolder({ config, dataDir, cloudStorageRoot: root, refreshIndexes: false });
   assert.equal(result.imported, 1);
   assert.equal(fs.existsSync(media), false);
   const manifest = JSON.parse(fs.readFileSync(path.join(archiveRoot, "archive-manifest.json")));
   const transcript = manifest.items.find((row) => row.type === "transcript");
-  assert.equal(transcript.sourceUrl, item.sourceUrl);
+  assert.equal(transcript.sourceUrl, lessonUrl);
   assert.match(transcript.mediaPath, /^My Drive\/Docs Scout\/Media\/claude-code\//);
   let updated = JSON.parse(fs.readFileSync(queue.queueFile)).items.find((row) => row.id === item.id);
   assert.equal(updated.status, "partial");
+  assert.equal(updated.captures[0].sourceUrl, lessonUrl);
+  assert.equal(updated.readability.readable, true);
   assert.match(fs.readFileSync(queue.waitingFile, "utf8"), /Lessons captured: 1/);
+});
+
+test("manual queue matching accepts only an Anthropic course's numeric lesson URL", () => {
+  const items = [
+    { mode: "manual-assist", sourceUrl: "https://anthropic.skilljar.com/claude-code-in-action" },
+    { mode: "manual-assist", sourceUrl: "https://academy.openai.com/public/videos/intro-to-codex" },
+  ];
+  assert.equal(videoInternal.manualQueueItem(items, "https://anthropic.skilljar.com/claude-code-in-action/486901"), items[0]);
+  assert.equal(videoInternal.manualQueueItem(items, "https://anthropic.skilljar.com/claude-code-in-action/486901/extra"), null);
+  assert.equal(videoInternal.manualQueueItem(items, "https://anthropic.skilljar.com/another-course/486901"), null);
+  assert.equal(videoInternal.manualQueueItem(items, "https://academy.openai.com/public/videos/intro-to-codex"), items[1]);
 });
 
 test("public download uses yt-dlp without browser-cookie automation and lands directly in Drive Media", async () => {

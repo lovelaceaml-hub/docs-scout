@@ -5,7 +5,7 @@ Text is versioned in the private GitHub archive and mirrored into Google Drive. 
 
 **Archived documentation/academy items:** 1258
 
-**Transcript/OCR items:** 2
+**Transcript/OCR items:** 3
 
 ## Claude Code
 
@@ -1291,5 +1291,6 @@ Large video/audio/image files stay only in the private Docs Scout Google Drive f
 
 | Type | Product | Title | Private text copy | Drive text | Media | Original | Engine | Captured | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| transcript | Claude Code | Steering Long Sessions | [open](https://github.com/lovelaceaml-hub/docs-scout-archive/blob/main/claude-code/transcripts/steering-long-sessions--steering-long-sessions--bfa4a5a5b60c.md) | `My Drive/Docs Scout/Media/claude-code/steering-long-sessions.md` | `My Drive/Docs Scout/Media/claude-code/steering-long-sessions.mp4` | [source](https://anthropic.skilljar.com/claude-code-in-action/486901) | mlx-whisper (Apple GPU) | 2026-08-03 | 2026-08-03 |
 | ocr | Codex | Docs Scout README screenshot OCR check | [open](https://github.com/lovelaceaml-hub/docs-scout-archive/blob/main/codex/ocr/docs-scout-readme-screenshot-ocr-check--enshot-ocr-check.md) | `My Drive/Docs Scout/Media/codex/images/docs-scout-readme-screenshot-ocr-check.ocr.md` | `My Drive/Docs Scout/Media/codex/images/docs-scout-readme-screenshot-ocr-check.png` | [source](https://github.com/lovelaceaml-hub/docs-scout/blob/main/README.md) | macOS Vision | 2026-08-03 | 2026-08-03 |
 | transcript | Supabase | Stop wasting tokens - Rules, Skills and MCP | [open](https://github.com/lovelaceaml-hub/docs-scout-archive/blob/main/supabase/transcripts/stop-wasting-tokens-rules-skills-and-mcp--62dcd506.md) | `My Drive/Docs Scout/Media/supabase/stop-wasting-tokens-rules-skills-and-mcp--supabase-a730112e7be4.md` | `My Drive/Docs Scout/Media/supabase/stop-wasting-tokens-rules-skills-and-mcp--supabase-a730112e7be4.mp4` | [source](https://www.youtube.com/watch?v=baEgPmoiiMM) | mlx-whisper whisper-large-v3-mlx | 2026-08-03 | 2026-08-03 |

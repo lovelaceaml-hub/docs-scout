@@ -3,7 +3,7 @@
 ## Quick links
 
 - **Website:** none — it runs by itself on this Mac and writes files. Briefs land in [`digests/`](digests/), guides in [`guides/`](guides/).
-- **Status:** In progress — sections 1–10 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. All five guides are written. The private archive now includes full text, local video transcripts and image OCR, mirrored to Google Drive and indexed in [ARCHIVE-TOC.md](ARCHIVE-TOC.md). Still to come: the finish-line review (11). Auth-walled Academy courses are honestly queued for Anthony's own signed-in clicks rather than bypassing login.
+- **Status:** In progress — sections 1–10 of 11 built. **Both jobs are live:** the daily alert check at 08:20 every morning, and the three Sunday briefs at 08:40. All five guides are written. The private archive now includes full text, local video transcripts and image OCR, mirrored to Google Drive and indexed in [ARCHIVE-TOC.md](ARCHIVE-TOC.md). Still to come: the finish-line review (11). The first signed-in Anthropic Academy lesson capture is verified; other auth-walled lessons remain queued without bypassing login.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
@@ -116,8 +116,8 @@ waits for the next Sunday. Facts that do not fit a section are kept verbatim in 
 
 ## The content archive
 
-[ARCHIVE-TOC.md](ARCHIVE-TOC.md) indexes every preserved item: **1,260 rows** — 1,258 docs,
-Academy pages and catalogs plus one real video transcript and one screenshot OCR check — across
+[ARCHIVE-TOC.md](ARCHIVE-TOC.md) indexes every preserved item: **1,261 rows** — 1,258 docs,
+Academy pages and catalogs plus two real video transcripts and one screenshot OCR check — across
 Claude Code, Codex, Vercel and Supabase documentation plus their public Academy/learning
 pages and generated course catalogs. Each row opens the private GitHub copy, names the
 matching Google Drive path, links to the original, and records when it was captured and last
@@ -156,6 +156,9 @@ never reads browser cookies, accepts no cookie file, and never automates a sign-
 courses remain partial so another lesson sharing the same course URL stays actionable. Each
 transcript archive path includes the final Drive media filename and a stable path hash, so even
 two captures with the same course URL and lesson title remain separate files with separate hashes.
+Anthropic Skilljar transcripts may name the exact numeric lesson URL while the queue names its
+parent course; the importer accepts only that one strict parent-plus-numeric-lesson shape and
+preserves the exact lesson URL as provenance.
 
 ## The rule that keeps it honest
 
