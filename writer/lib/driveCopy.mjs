@@ -46,7 +46,7 @@ export function defaultDriveFolder() {
     os.homedir(),
     "Library",
     "CloudStorage",
-    "GoogleDrive-alovelace144@gmail.com",
+    "GoogleDrive-lovelace.aml@gmail.com",
     "My Drive",
     "Docs Scout",
   );
