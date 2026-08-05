@@ -76,10 +76,9 @@
       {
         "id": "codex",
         "label": "Codex",
-        "url": "https://developers.openai.com/llms.txt",
+        "url": "https://developers.openai.com/codex/llms.txt",
         "guide": "guides/codex.md",
-        "sectionPrefix": "Codex — ",
-        "_note": "The one index covers several OpenAI products; the em dash in 'Codex — Cli' is theirs. The advertised /codex/llms.txt is a dead redirect.",
+        "_note": "August 2026: OpenAI restructured developers.openai.com/llms.txt into 'Documentation sets'/'Common tasks' headings, so the old 'Codex — Cli' sections vanished and this parsed to zero pages. /codex/llms.txt is no longer a dead redirect — it now 200s (via learn.chatgpt.com/docs/llms.txt) with ~141 Codex-only entries, so no sectionPrefix filter is needed.",
         "academy": {
           "label": "OpenAI Academy",
           "listings": [
@@ -278,11 +277,10 @@
         {
           "id": "codex",
           "label": "Codex",
-          "url": "https://developers.openai.com/llms.txt",
+          "url": "https://developers.openai.com/codex/llms.txt",
           "area": "codex",
           "brief": "ai-tools",
-          "sectionPrefix": "Codex — ",
-          "_note": "One index covers OpenAI API, Ads, Plugins, Workspace Agents and Codex. The em dash in the heading is theirs. The advertised /codex/llms.txt is a dead redirect — drive from this index only.",
+          "_note": "August 2026: the root developers.openai.com/llms.txt was restructured into 'Documentation sets'/'Common tasks' headings, so the old 'Codex — ' sectionPrefix matched nothing and this source went silent. /codex/llms.txt now resolves (302 to learn.chatgpt.com/docs/llms.txt) and is Codex-only, so drive from it directly with no prefix filter.",
           "maxPagesPerRun": { "daily": 20, "weekly": 50 }
         },
         {

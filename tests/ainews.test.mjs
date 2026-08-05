@@ -404,12 +404,19 @@ test("no source is configured against a URL that was verified as a 200-but-wrong
   // Each of these answers HTTP 200 with HTML where a feed or markdown was
   // promised (verified 2026-07-31). The content-type assert would reject them at
   // runtime; this test stops one being pasted back in as "the obvious URL".
+  //
+  // developers.openai.com/codex/llms.txt was on this list and came OFF it on
+  // 2026-08-05: OpenAI restructured its root index that week, the old
+  // "Codex — " headings disappeared, and the codex source parsed to zero pages
+  // for days. Re-verified that day — it now answers 308 -> learn.chatgpt.com/
+  // docs/llms.txt, content-type text/plain, a markdown body with no HTML tag,
+  // and 137 Codex-only entries. Only remove an entry from this list with that
+  // same evidence recorded; a bare 200 is exactly what made these traps.
   for (const trap of [
     "lmstudio.ai/feed.xml",
     "stability.ai/news/rss.xml",
     "release-notes/claude-apps.md",
     "release-notes/claude-code.md",
-    "developers.openai.com/codex/llms.txt",
     "supabase.com/docs/llms.txt",
     "huggingface.co/blog/feed.xml",
   ]) {
