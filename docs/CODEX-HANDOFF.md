@@ -354,7 +354,7 @@ the CLI authenticate the wrong way and fail.
 | `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/` | Word copies of the briefs. Section 9 mirrors the archive here. **Never `git init` inside the Drive mount.** |
 | `data/` | Gitignored and regenerable: `state/`, `ledger/`, `facts/`, `corpus/`, `guide-build/`. Deleting it costs one noisy run. |
 | Skill: `/Users/anthony/.claude/skills/anthony-projects-map/` | Every project in `~/Projects` — stack, URL, branch warnings. |
-| Skill: `/Users/anthony/.claude/skills/building-apps-for-anthony/` | How to build and hand off anything for Anthony. |
+| Skill: `/Users/anthony/.claude/skills/project-lifecycle/` | Canonical owned-project build, documentation, backup, and handoff workflow. |
 | Skills: `/Users/anthony/.claude/skills/project-lifecycle/` and `/Users/anthony/.claude/skills/finish-and-verify/` | The required start and end of owned-project work. |
 | Skill: `/Users/anthony/.claude/skills/steps/` | **The build mode this project uses.** One section per fresh chat. |
 | `/Users/anthony/.claude/skills/anthony-mac-environment/` | This Mac's quirks: the npx cache workaround, live LaunchAgents, TCC gotchas, where `yt-dlp` and `mlx_whisper` are. **Section 10 needs this.** |
