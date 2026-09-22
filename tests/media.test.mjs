@@ -10,7 +10,7 @@ import { assertSafeMediaPath, slug, upsertArtifact, validateMediaRoot } from "..
 import { buildToc, renderToc } from "../archive/toc.mjs";
 import { assessReadability, renderTranscript, transcriptMetadata, transcribeMedia } from "../archive/transcribe.mjs";
 import { ocrImage } from "../archive/ocr.mjs";
-import { consumePublicQueue, downloadQueueItem, enumerateCandidates, importWatchFolder, refreshQueue, retryQueueItem, _internal as videoInternal } from "../archive/videos.mjs";
+import { consumePublicQueue, downloadQueueItem, enumerateCandidates, importWatchFolder, isTerminalStatus, refreshQueue, requeueJsRuntimeFailures, resolveDenoRuntime, retryQueueItem, _internal as videoInternal } from "../archive/videos.mjs";
 import { verifyArchive } from "../archive/verify.mjs";
 
 function temp() { return fs.mkdtempSync(path.join(os.tmpdir(), "docs-scout-media-test-")); }
@@ -130,7 +130,7 @@ test("public download uses yt-dlp without browser-cookie automation and lands di
   assert.equal(seenArgs.includes("--cookies-from-browser"), false);
   assert.equal(seenArgs.includes("--cookies"), false);
   assert.equal(seenArgs.includes("--js-runtimes"), true);
-  assert.equal(seenArgs[seenArgs.indexOf("--js-runtimes") + 1], "node");
+  assert.match(seenArgs[seenArgs.indexOf("--js-runtimes") + 1], /^deno(:.+)?$/);
 });
 
 test("public download passes a configured js runtime to yt-dlp", async () => {
@@ -364,3 +364,203 @@ test("same-course same-title captures keep distinct transcript files, paths and 
   assert.equal(updated.status, "partial");
   assert.match(fs.readFileSync(queue.waitingFile, "utf8"), /Lessons captured: 2/);
 });
+
+test("resolveDenoRuntime resolves to deno when present on PATH or falls back to absolute path", () => {
+  const root = temp();
+  const fakeBin = path.join(root, "bin");
+  fs.mkdirSync(fakeBin, { recursive: true });
+  fs.writeFileSync(path.join(fakeBin, "deno"), "#!/bin/sh\nexit 0\n");
+  fs.chmodSync(path.join(fakeBin, "deno"), 0o755);
+
+  const resolved = resolveDenoRuntime({ env: { PATH: `${fakeBin}${path.delimiter}/usr/bin` } });
+  assert.equal(resolved, "deno");
+
+  const fallback = resolveDenoRuntime({ env: { PATH: "/nonexistent-dir" }, fallbackPath: "/opt/homebrew/bin/deno" });
+  assert.equal(fallback, "deno:/opt/homebrew/bin/deno");
+});
+
+test("a video that fails twice then succeeds resets attempts to zero", async () => {
+  const { root, dataDir, config, archiveRoot } = setup();
+  seedQueueCorpus(dataDir);
+  const queue = refreshQueue({ config, dataDir, cloudStorageRoot: root });
+  const item = queue.queue.items.find((row) => row.mode === "public");
+
+  let failCount = 0;
+  const flakeExec = (command, args, options, callback) => {
+    failCount += 1;
+    if (failCount <= 2) {
+      callback(new Error("transient network failure"), "", "temporary HTTP 500");
+      return;
+    }
+    const template = args[args.indexOf("--output") + 1];
+    const finished = template.replace("%(ext)s", "mp4");
+    fs.mkdirSync(path.dirname(finished), { recursive: true });
+    fs.writeFileSync(finished, "video-content");
+    callback(null, `${finished}\n`, "");
+  };
+
+  // Attempt 1 fails
+  await assert.rejects(
+    downloadQueueItem({ config, dataDir, id: item.id, execImpl: flakeExec, transcribe: false, cloudStorageRoot: root }),
+    /yt-dlp failed/,
+  );
+  let state = JSON.parse(fs.readFileSync(queue.queueFile)).items.find((row) => row.id === item.id);
+  assert.equal(state.attempts, 1);
+  assert.equal(state.status, "retry-wait");
+
+  // Attempt 2 fails
+  await assert.rejects(
+    downloadQueueItem({ config, dataDir, id: item.id, execImpl: flakeExec, transcribe: false, cloudStorageRoot: root }),
+    /yt-dlp failed/,
+  );
+  state = JSON.parse(fs.readFileSync(queue.queueFile)).items.find((row) => row.id === item.id);
+  assert.equal(state.attempts, 2);
+  assert.equal(state.status, "retry-wait");
+
+  // Attempt 3 succeeds: attempts must reset to 0
+  const successResult = await downloadQueueItem({
+    config,
+    dataDir,
+    id: item.id,
+    execImpl: flakeExec,
+    transcribe: true,
+    cloudStorageRoot: root,
+    refreshIndexes: false,
+    transcribeFn: async () => ({ file: path.join(archiveRoot, "supabase", "transcripts", "recovered.md"), readability: { readable: true, words: 20, repeatedShare: 0 } }),
+  });
+  assert.equal(successResult.item.id, item.id);
+  state = JSON.parse(fs.readFileSync(queue.queueFile)).items.find((row) => row.id === item.id);
+  assert.equal(state.status, "complete");
+  assert.equal(state.attempts, 0);
+  assert.equal(state.lastError, "");
+});
+
+test("requeueJsRuntimeFailures resets items burned by 403 or JS runtime errors and is idempotent", () => {
+  const root = temp();
+  const queueFile = path.join(root, "queue.json");
+  const queueData = {
+    version: 1,
+    items: [
+      {
+        id: "public-burned-403",
+        mode: "public",
+        status: "needs-review",
+        attempts: 4,
+        lastError: "ERROR: [youtube] abc123: YouTube said: HTTP Error 403: Forbidden",
+      },
+      {
+        id: "public-burned-js",
+        mode: "public",
+        status: "needs-review",
+        attempts: 4,
+        lastError: "ERROR: You have requested the deno JavaScript runtime, but it was not found on your system.",
+      },
+      {
+        id: "manual-course",
+        mode: "manual-assist",
+        status: "needs-review",
+        attempts: 2,
+        lastError: "Transcript needs review/retry: 5 readable words",
+      },
+      {
+        id: "public-different-error",
+        mode: "public",
+        status: "needs-review",
+        attempts: 4,
+        lastError: "unreadable corrupt stream from source",
+      },
+    ],
+  };
+  fs.writeFileSync(queueFile, JSON.stringify(queueData, null, 2));
+
+  const firstRun = requeueJsRuntimeFailures(queueFile);
+  assert.equal(firstRun.requeued, 2);
+
+  const updated = JSON.parse(fs.readFileSync(queueFile, "utf8"));
+  const item403 = updated.items.find((r) => r.id === "public-burned-403");
+  assert.equal(item403.status, "queued");
+  assert.equal(item403.attempts, 0);
+  assert.equal(item403.lastError, "");
+  assert.equal(typeof item403.jsRuntimeRequeuedAt, "string");
+
+  const itemJs = updated.items.find((r) => r.id === "public-burned-js");
+  assert.equal(itemJs.status, "queued");
+  assert.equal(itemJs.attempts, 0);
+  assert.equal(typeof itemJs.jsRuntimeRequeuedAt, "string");
+
+  const manualItem = updated.items.find((r) => r.id === "manual-course");
+  assert.equal(manualItem.status, "needs-review");
+
+  const diffItem = updated.items.find((r) => r.id === "public-different-error");
+  assert.equal(diffItem.status, "needs-review");
+
+  // Idempotent second run
+  const secondRun = requeueJsRuntimeFailures(queueFile);
+  assert.equal(secondRun.requeued, 0);
+});
+
+test("requeueJsRuntimeFailures is genuinely one-shot: sweep, fail, sweep does not requeue", () => {
+  const root = temp();
+  const queueFile = path.join(root, "queue.json");
+  const queueData = {
+    version: 1,
+    items: [
+      {
+        id: "perm-403-video",
+        mode: "public",
+        status: "needs-review",
+        attempts: 4,
+        lastError: "ERROR: [youtube] xyz789: YouTube said: HTTP Error 403: Forbidden",
+      },
+    ],
+  };
+  fs.writeFileSync(queueFile, JSON.stringify(queueData, null, 2));
+
+  // 1. Initial sweep: item is given its one-time second chance
+  const firstSweep = requeueJsRuntimeFailures(queueFile);
+  assert.equal(firstSweep.requeued, 1);
+
+  const sweptQueue = JSON.parse(fs.readFileSync(queueFile, "utf8"));
+  const sweptItem = sweptQueue.items.find((r) => r.id === "perm-403-video");
+  assert.equal(sweptItem.status, "queued");
+  assert.equal(sweptItem.attempts, 0);
+  assert.equal(typeof sweptItem.jsRuntimeRequeuedAt, "string");
+
+  // 2. Item fails again on a subsequent attempt (e.g. permanent 403) and returns to terminal state
+  sweptItem.status = "needs-review";
+  sweptItem.attempts = 4;
+  sweptItem.lastError = "ERROR: [youtube] xyz789: YouTube said: HTTP Error 403: Forbidden";
+  fs.writeFileSync(queueFile, JSON.stringify(sweptQueue, null, 2));
+
+  // 3. Second sweep (e.g. following week's refreshQueue): must NOT requeue it
+  const secondSweep = requeueJsRuntimeFailures(queueFile);
+  assert.equal(secondSweep.requeued, 0);
+
+  const finalQueue = JSON.parse(fs.readFileSync(queueFile, "utf8"));
+  const finalItem = finalQueue.items.find((r) => r.id === "perm-403-video");
+  assert.equal(finalItem.status, "needs-review");
+  assert.equal(finalItem.attempts, 4);
+});
+
+test("isTerminalStatus recognizes needs-review and needs-manual across object and string shapes", () => {
+  assert.equal(isTerminalStatus({ status: "needs-review" }), true);
+  assert.equal(isTerminalStatus({ status: "needs-manual" }), true);
+  assert.equal(isTerminalStatus("needs-review"), true);
+  assert.equal(isTerminalStatus("needs-manual"), true);
+  assert.equal(isTerminalStatus({ status: "queued" }), false);
+  assert.equal(isTerminalStatus({ status: "complete" }), false);
+  assert.equal(isTerminalStatus(null), false);
+  assert.equal(isTerminalStatus(undefined), false);
+});
+
+test("an unparseable queue file does not crash refreshQueue", () => {
+  const { root, dataDir, config } = setup();
+  const qDir = path.join(dataDir, "video-queue");
+  fs.mkdirSync(qDir, { recursive: true });
+  fs.writeFileSync(path.join(qDir, "queue.json"), "GARBAGE NOT JSON {{{");
+
+  seedQueueCorpus(dataDir);
+  const result = refreshQueue({ config, dataDir, cloudStorageRoot: root });
+  assert.equal(result.counts.total >= 1, true);
+});
+

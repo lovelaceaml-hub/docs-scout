@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The Sunday job — three briefs, one ping.
+ * The Sunday job: three briefs, one ping.
  *
  *   node writer/weekly.mjs                node writer/weekly.mjs --dry-run
  *   node writer/weekly.mjs --no-collect   (write briefs from what the week already saved)
@@ -14,7 +14,7 @@
  * returned again on Sunday. Most AI-news facts arrive on a weekday, so a brief
  * built only from Sunday's own fetch would be nearly empty of exactly the news
  * it exists to report. Every run therefore saves its facts, and this reads them
- * all back — see collector/lib/factsArchive.mjs.
+ * all back: see collector/lib/factsArchive.mjs.
  *
  * Like the daily job: exactly one heartbeat on every exit path including the
  * crash path, nothing re-thrown, and process.exitCode rather than process.exit()
@@ -57,7 +57,7 @@ function longDate(iso) {
 /**
  * Which of this week's facts already buzzed his phone, and on which day.
  * The alerts ledger is keyed exactly as factIdentity keys a fact, so this is a
- * lookup, not a guess — and it is what turns a re-stated item into
+ * lookup, not a guess: and it is what turns a re-stated item into
  * "(alerted Tue)" instead of news he has already read.
  */
 export function alertedDays({ ledgerFile, since }) {
@@ -145,7 +145,7 @@ export async function runWeekly({
     const cursorFile = path.join(dataDir, "state", "weekly-run.json");
     const { since, fromMarker } = readCursor(cursorFile, { now });
     summary.weekFrom = since;
-    log(`weekly: the week runs from ${since}${fromMarker ? "" : " (no marker yet — using the last 8 days)"}`);
+    log(`weekly: the week runs from ${since}${fromMarker ? "" : " (no marker yet: using the last 8 days)"}`);
 
     // 1. Sunday's own collection.
     let sourceRows = [];
@@ -243,7 +243,7 @@ export async function runWeekly({
     }
 
     if (dryRun) {
-      log("weekly: --dry-run — no Word copies, no notification, no commit, the week marker is not advanced");
+      log("weekly: --dry-run: no Word copies, no notification, no commit, the week marker is not advanced");
       heartbeat(true, "dry run");
       return summary;
     }
@@ -264,14 +264,14 @@ export async function runWeekly({
         ? " They are in Google Drive → Docs Scout, ready to read on your phone."
         : "";
       summary.notified = await notifyFn({
-        title: "Docs Scout — 3 briefs ready",
+        title: "Docs Scout: 3 briefs ready",
         body: `${counts}.${driveNote}`,
         priority: "default",
         tags: "newspaper",
       });
       log(`weekly: notified (banner=${summary.notified.banner} ntfy=${summary.notified.ntfy})`);
     } else {
-      log("weekly: nothing changed anywhere this week — no ping (silence means healthy)");
+      log("weekly: nothing changed anywhere this week: no ping (silence means healthy)");
     }
 
     // 8. Refresh the separate text archive only after the briefs have been
@@ -291,7 +291,7 @@ export async function runWeekly({
     summary.commit = await commitFn({
       cwd: repoRoot,
       paths: ["digests", "guides", "ARCHIVE-TOC.md"],
-      message: `Weekly briefs — ${datePrefix} (${counts})`,
+      message: `Weekly briefs: ${datePrefix} (${counts})`,
       log,
     });
 
@@ -303,6 +303,8 @@ export async function runWeekly({
 
     const fallbacks = written.filter((w) => w.usedFallback).length;
     const archiveError = summary.archive && !summary.archive.ok ? (summary.archive.errors || ["archive refresh failed"]).join("; ") : null;
+    const terminalCount = typeof summary.archive?.terminalVideos === "number" ? summary.archive.terminalVideos : 0;
+    const terminalNote = terminalCount > 0 ? `; ${terminalCount} video(s) need review` : "";
     const ok = failures.length === 0 && fallbacks === 0 && !summary.commit?.error && !archiveError;
     heartbeat(
       ok,
@@ -310,12 +312,13 @@ export async function runWeekly({
         `${fallbacks ? `; ${fallbacks} brief(s) fell back to the raw list` : ""}` +
         `${failures.length ? `; ${failures.length} source(s) failed` : ""}` +
         `${summary.commit?.error ? `; ${summary.commit.error}` : ""}` +
-        `${archiveError ? `; archive: ${archiveError}` : ""}`,
+        `${archiveError ? `; archive: ${archiveError}` : ""}` +
+        `${terminalNote}`,
     );
     return summary;
   } catch (err) {
     const message = String(err?.message || err);
-    log(`weekly: FAILED — ${err?.stack || err}`);
+    log(`weekly: FAILED: ${err?.stack || err}`);
     summary.error = message;
     heartbeat(false, `crashed: ${message}`);
     return summary;
@@ -335,7 +338,7 @@ function parseArgs(argv) {
   return args;
 }
 
-const HELP = `docs-scout weekly writer — three briefs, one ping
+const HELP = `docs-scout weekly writer: three briefs, one ping
 
   node writer/weekly.mjs               the real Sunday job
   node writer/weekly.mjs --dry-run     write the briefs, but no Word copies, no

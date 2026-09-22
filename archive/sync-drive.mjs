@@ -57,6 +57,20 @@ export function validateDriveTarget({
   return target;
 }
 
+export function countArchiveEntries(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  let count = 0;
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.name === ".git" || entry.name === ".DS_Store") continue;
+    count += 1;
+    if (entry.isDirectory()) {
+      count += countArchiveEntries(path.join(dir, entry.name));
+    }
+  }
+  return count;
+}
+
 export async function syncArchiveToDrive({
   archiveRoot,
   tocFile,
@@ -65,25 +79,68 @@ export async function syncArchiveToDrive({
   cloudStorageRoot,
   rsync = "/usr/bin/rsync",
   execImpl = execFileCb,
+  maxDelete = 50,
+  stateFile,
   log = () => {},
 }) {
   const target = validateDriveTarget({ driveFolder, driveSubfolder, cloudStorageRoot });
   fs.mkdirSync(driveFolder, { recursive: true });
   fs.mkdirSync(target, { recursive: true });
-  const source = `${path.resolve(archiveRoot)}${path.sep}`;
+
+  const resolvedArchiveRoot = path.resolve(archiveRoot);
+  const entryCount = countArchiveEntries(resolvedArchiveRoot);
+  if (entryCount === 0) {
+    throw new Error(`refusing to sync empty source archive: ${resolvedArchiveRoot}`);
+  }
+
+  const resolvedStateFile = stateFile || path.join(path.dirname(tocFile), "data", "state", "drive-sync.json");
+  let previousCount = 0;
+  try {
+    if (fs.existsSync(resolvedStateFile)) {
+      const parsed = JSON.parse(fs.readFileSync(resolvedStateFile, "utf8"));
+      previousCount = Number(parsed?.lastEntryCount) || 0;
+    }
+  } catch {
+    previousCount = 0;
+  }
+
+  if (previousCount > 0 && entryCount < previousCount) {
+    throw new Error(`refusing to sync: source entry count (${entryCount}) is below previous successful run count (${previousCount})`);
+  }
+
+  const source = `${resolvedArchiveRoot}${path.sep}`;
   const destination = `${path.resolve(target)}${path.sep}`;
-  const run = await execFileP(execImpl, rsync, [
+  const rsyncArgs = [
     "-a",
+    "--whole-file",
+    "--ignore-times",
     "--delete",
+  ];
+  if (typeof maxDelete === "number" && maxDelete > 0) {
+    rsyncArgs.push(`--max-delete=${maxDelete}`);
+  }
+  rsyncArgs.push(
     "--exclude", ".git",
     "--exclude", ".DS_Store",
     source,
     destination,
-  ]);
+  );
+
+  const run = await execFileP(execImpl, rsync, rsyncArgs);
   if (run.error) throw new Error(`rsync failed: ${(run.stderr || run.error.message).trim().slice(0, 500)}`);
   fs.copyFileSync(tocFile, path.join(driveFolder, "ARCHIVE-TOC.md"));
+
+  try {
+    fs.mkdirSync(path.dirname(resolvedStateFile), { recursive: true });
+    const tmp = `${resolvedStateFile}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmp, `${JSON.stringify({ lastEntryCount: entryCount, syncedAt: new Date().toISOString() }, null, 2)}\n`, "utf8");
+    fs.renameSync(tmp, resolvedStateFile);
+  } catch (err) {
+    log(`archive: warning, failed to update drive-sync state file: ${err.message}`);
+  }
+
   log(`archive: mirrored text to ${target}`);
-  return { target, toc: path.join(driveFolder, "ARCHIVE-TOC.md") };
+  return { target, toc: path.join(driveFolder, "ARCHIVE-TOC.md"), entryCount };
 }
 
-export const _internal = { execFileP };
+export const _internal = { countArchiveEntries, execFileP };
