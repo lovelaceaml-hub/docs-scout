@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { exportTextArchive } from "../archive/export-text.mjs";
 import { buildToc } from "../archive/toc.mjs";
-import { syncArchiveToDrive, validateDriveTarget } from "../archive/sync-drive.mjs";
+import { countArchiveEntries, syncArchiveToDrive, validateDriveTarget } from "../archive/sync-drive.mjs";
 import { verifyArchive } from "../archive/verify.mjs";
 import { refreshTextArchive } from "../archive/refresh.mjs";
 
@@ -180,3 +181,308 @@ test("the weekly refresh consumes at most one public video queue item", async ()
   assert.equal(publicCalls, 1);
   assert.equal(result.publicVideo.attempted, 1);
 });
+
+test("syncArchiveToDrive passes --whole-file, --ignore-times and --max-delete in rsync argument list", async () => {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(driveParent, "Docs Scout");
+  fs.mkdirSync(driveParent, { recursive: true });
+  fs.mkdirSync(path.join(archiveRoot, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(archiveRoot, "docs", "file1.md"), "hello");
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+
+  let capturedArgs = null;
+  const mockExec = (cmd, args, opts, cb) => {
+    capturedArgs = args;
+    cb(null, "", "");
+  };
+
+  await syncArchiveToDrive({
+    archiveRoot,
+    tocFile,
+    driveFolder,
+    driveSubfolder: "Text Archive",
+    cloudStorageRoot: root,
+    execImpl: mockExec,
+  });
+
+  assert.equal(Array.isArray(capturedArgs), true);
+  assert.equal(capturedArgs.includes("--whole-file"), true);
+  assert.equal(capturedArgs.includes("--ignore-times"), true);
+  assert.equal(capturedArgs.includes("--delete"), true);
+  assert.equal(capturedArgs.some((arg) => arg.startsWith("--max-delete=")), true);
+});
+
+test("syncArchiveToDrive refuses to sync an empty archive or an archive below previous entry count", async () => {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(driveParent, "Docs Scout");
+  fs.mkdirSync(driveParent, { recursive: true });
+  fs.mkdirSync(archiveRoot, { recursive: true });
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+
+  // Empty archive must be refused
+  await assert.rejects(
+    syncArchiveToDrive({
+      archiveRoot,
+      tocFile,
+      driveFolder,
+      driveSubfolder: "Text Archive",
+      cloudStorageRoot: root,
+      execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
+    }),
+    /refusing to sync empty source archive/,
+  );
+
+  // Add 3 files
+  fs.mkdirSync(path.join(archiveRoot, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(archiveRoot, "docs", "f1.md"), "1");
+  fs.writeFileSync(path.join(archiveRoot, "docs", "f2.md"), "2");
+  fs.writeFileSync(path.join(archiveRoot, "docs", "f3.md"), "3");
+
+  const stateFile = path.join(root, "drive-sync.json");
+  await syncArchiveToDrive({
+    archiveRoot,
+    tocFile,
+    driveFolder,
+    driveSubfolder: "Text Archive",
+    cloudStorageRoot: root,
+    stateFile,
+    execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
+  });
+
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  assert.equal(state.lastEntryCount > 0, true);
+
+  // Now delete files so entry count drops below previous
+  fs.unlinkSync(path.join(archiveRoot, "docs", "f1.md"));
+  fs.unlinkSync(path.join(archiveRoot, "docs", "f2.md"));
+  fs.unlinkSync(path.join(archiveRoot, "docs", "f3.md"));
+  fs.rmdirSync(path.join(archiveRoot, "docs"));
+  fs.writeFileSync(path.join(archiveRoot, "only-one.md"), "one");
+
+  await assert.rejects(
+    syncArchiveToDrive({
+      archiveRoot,
+      tocFile,
+      driveFolder,
+      driveSubfolder: "Text Archive",
+      cloudStorageRoot: root,
+      stateFile,
+      execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
+    }),
+    /below previous successful run count/,
+  );
+});
+
+test("syncArchiveToDrive survives an unparseable state file without crashing", async () => {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(driveParent, "Docs Scout");
+  fs.mkdirSync(driveParent, { recursive: true });
+  fs.mkdirSync(path.join(archiveRoot, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(archiveRoot, "docs", "file.md"), "content");
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+
+  const stateFile = path.join(root, "drive-sync.json");
+  fs.writeFileSync(stateFile, "CORRUPT NON-JSON {{{");
+
+  const result = await syncArchiveToDrive({
+    archiveRoot,
+    tocFile,
+    driveFolder,
+    driveSubfolder: "Text Archive",
+    cloudStorageRoot: root,
+    stateFile,
+    execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
+  });
+  assert.equal(result.entryCount > 0, true);
+});
+
+test("a single long-standing terminal video stays quiet and does not make refreshTextArchive ok:false", async () => {
+  const root = temp();
+  const dataDir = path.join(root, "data");
+  const archiveRoot = path.join(root, "archive");
+  const projectRoot = path.join(root, "project");
+  fs.mkdirSync(projectRoot, { recursive: true });
+  seedCorpus(dataDir);
+  const config = {
+    archive: {
+      repository: archiveRoot,
+      repositoryWeb: "https://github.com/example/archive",
+      products: ["claude-code"],
+      corpora: [corpus],
+      driveSubfolder: "Text Archive",
+      media: { enabled: true },
+    },
+    output: { driveFolder: path.join(root, "drive") },
+  };
+
+  // Seed video queue with 1 long-standing needs-review item
+  const qDir = path.join(dataDir, "video-queue");
+  fs.mkdirSync(qDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(qDir, "queue.json"),
+    JSON.stringify({
+      version: 1,
+      items: [
+        {
+          id: "long-standing-terminal-1",
+          mode: "public",
+          status: "needs-review",
+          attempts: 4,
+          lastError: "unrecoverable source error",
+        },
+      ],
+    }),
+  );
+
+  const result = await refreshTextArchive({
+    config,
+    dataDir,
+    projectRoot,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    queueFn: () => ({
+      queueFile: path.join(qDir, "queue.json"),
+      queue: JSON.parse(fs.readFileSync(path.join(qDir, "queue.json"), "utf8")),
+      counts: { total: 1, manual: 0, public: 1 },
+    }),
+    watchFn: async () => ({ imported: 0, results: [] }),
+    publicFn: async () => ({ attempted: 0, ok: true, reason: "no eligible public video" }),
+    commitFn: async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null }),
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.terminalVideos, 1);
+  assert.equal(result.errors.length, 0);
+});
+
+test("refreshTextArchive reports ok:false when terminal video count increases or exceeds 1", async () => {
+  const root = temp();
+  const dataDir = path.join(root, "data");
+  const archiveRoot = path.join(root, "archive");
+  const projectRoot = path.join(root, "project");
+  fs.mkdirSync(projectRoot, { recursive: true });
+  seedCorpus(dataDir);
+  const config = {
+    archive: {
+      repository: archiveRoot,
+      repositoryWeb: "https://github.com/example/archive",
+      products: ["claude-code"],
+      corpora: [corpus],
+      driveSubfolder: "Text Archive",
+      media: { enabled: true },
+    },
+    output: { driveFolder: path.join(root, "drive") },
+  };
+
+  const qDir = path.join(dataDir, "video-queue");
+  fs.mkdirSync(qDir, { recursive: true });
+  const queueFile = path.join(qDir, "queue.json");
+
+  // Case A: terminal items increase from 0 to 1 during the run
+  fs.writeFileSync(
+    queueFile,
+    JSON.stringify({
+      version: 1,
+      items: [{ id: "item-fails-to-terminal", mode: "public", status: "queued", attempts: 3 }],
+    }),
+  );
+
+  const resultIncrease = await refreshTextArchive({
+    config,
+    dataDir,
+    projectRoot,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    queueFn: () => ({
+      queueFile,
+      queue: JSON.parse(fs.readFileSync(queueFile, "utf8")),
+      counts: { total: 1, manual: 0, public: 1 },
+    }),
+    watchFn: async () => ({ imported: 0, results: [] }),
+    publicFn: async () => {
+      // Transition item to needs-review
+      fs.writeFileSync(
+        queueFile,
+        JSON.stringify({
+          version: 1,
+          items: [{ id: "item-fails-to-terminal", mode: "public", status: "needs-review", attempts: 4, lastError: "boom" }],
+        }),
+      );
+      return { attempted: 1, ok: false, id: "item-fails-to-terminal", error: "boom", terminal: true };
+    },
+    commitFn: async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null }),
+  });
+
+  assert.equal(resultIncrease.ok, false);
+  assert.equal(resultIncrease.terminalVideos, 1);
+  assert.match(resultIncrease.errors.join("; "), /terminal items increased/);
+
+  // Case B: more than one item is terminal (spreading failure)
+  fs.writeFileSync(
+    queueFile,
+    JSON.stringify({
+      version: 1,
+      items: [
+        { id: "term-1", mode: "public", status: "needs-review", attempts: 4 },
+        { id: "term-2", mode: "public", status: "needs-review", attempts: 4 },
+      ],
+    }),
+  );
+
+  const resultMultiple = await refreshTextArchive({
+    config,
+    dataDir,
+    projectRoot,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    queueFn: () => ({
+      queueFile,
+      queue: JSON.parse(fs.readFileSync(queueFile, "utf8")),
+      counts: { total: 2, manual: 0, public: 2 },
+    }),
+    watchFn: async () => ({ imported: 0, results: [] }),
+    publicFn: async () => ({ attempted: 0, ok: true, reason: "no eligible public video" }),
+    commitFn: async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null }),
+  });
+
+  assert.equal(resultMultiple.ok, false);
+  assert.equal(resultMultiple.terminalVideos, 2);
+  assert.match(resultMultiple.errors.join("; "), /2 items need review/);
+});
+
+test("allowlist files do not contain em dash or en dash characters", () => {
+  const allowlist = [
+    "archive/sync-drive.mjs",
+    "archive/refresh.mjs",
+    "archive/videos.mjs",
+    "archive/media.mjs",
+    "writer/weekly.mjs",
+    "tests/archive.test.mjs",
+    "tests/media.test.mjs",
+    "docs/HANDOFF.md",
+  ];
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  for (const rel of allowlist) {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) continue;
+    const content = fs.readFileSync(file, "utf8");
+    const hasEmDash = content.includes("\u2014");
+    const hasEnDash = content.includes("\u2013");
+    assert.equal(hasEmDash, false, `${rel} contains em dash (U+2014)`);
+    assert.equal(hasEnDash, false, `${rel} contains en dash (U+2013)`);
+  }
+});
+
+

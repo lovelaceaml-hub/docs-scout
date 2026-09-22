@@ -103,7 +103,7 @@ export function enumerateCandidates({ dataDir = path.join(ROOT, "data") }) {
 export function waitingMarkdown({ items, manualInbox }) {
   const waiting = items.filter((item) => item.mode === "manual-assist");
   const lines = [
-    "# Docs Scout — waiting on Anthony",
+    "# Docs Scout: waiting on Anthony",
     "",
     "These course videos require Anthony's own signed-in browser. Docs Scout will not bypass or automate a login.",
     "",
@@ -120,8 +120,42 @@ export function waitingMarkdown({ items, manualInbox }) {
   return lines.join("\n");
 }
 
+export function isTerminalStatus(row) {
+  const status = typeof row === "string" ? row : row?.status;
+  return status === "needs-review" || status === "needs-manual";
+}
+
+export function requeueJsRuntimeFailures(queueFile) {
+  const queue = readJson(queueFile, null);
+  if (!queue || !Array.isArray(queue.items)) return { requeued: 0 };
+  let requeued = 0;
+  const isJsOr403 = /(?:403|javascript[- ]runtime|js-runtimes|deno)/i;
+  const nowIso = new Date().toISOString();
+  for (const item of queue.items) {
+    if (
+      !item.jsRuntimeRequeuedAt &&
+      item.mode === "public" &&
+      isTerminalStatus(item) &&
+      isJsOr403.test(item.lastError || "")
+    ) {
+      item.status = "queued";
+      item.attempts = 0;
+      item.nextAttemptAt = "";
+      item.lastError = "";
+      item.jsRuntimeRequeuedAt = nowIso;
+      item.updatedAt = nowIso;
+      requeued += 1;
+    }
+  }
+  if (requeued > 0) {
+    writeJsonAtomic(queueFile, queue);
+  }
+  return { requeued, queue };
+}
+
 export function refreshQueue({ config, dataDir = path.join(ROOT, "data"), now = new Date(), cloudStorageRoot }) {
   const paths = queuePaths({ config, dataDir, cloudStorageRoot });
+  requeueJsRuntimeFailures(paths.queueFile);
   const prior = readJson(paths.queueFile, { version: 1, items: [] });
   const byId = new Map((prior.items || []).map((item) => [item.id, item]));
   const nowIso = new Date(now).toISOString();
@@ -169,6 +203,19 @@ function failurePatch({ attempts, message, now, needsReview = false, readability
   };
 }
 
+export function resolveDenoRuntime({ env = process.env, fallbackPath = "/opt/homebrew/bin/deno" } = {}) {
+  const pathDirs = (env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = path.join(dir, "deno");
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return "deno";
+      }
+    } catch {}
+  }
+  return fallbackPath ? `deno:${fallbackPath}` : "deno";
+}
+
 export async function downloadQueueItem({ config, dataDir = path.join(ROOT, "data"), id, execImpl = execFileCb, transcribe = true, transcribeFn = transcribeMedia, refreshIndexes = true, cloudStorageRoot, now = new Date(), log = () => {} }) {
   const paths = queuePaths({ config, dataDir, cloudStorageRoot });
   const queue = readJson(paths.queueFile, null) || refreshQueue({ config, dataDir, cloudStorageRoot }).queue;
@@ -190,7 +237,7 @@ export async function downloadQueueItem({ config, dataDir = path.join(ROOT, "dat
   } else {
     const ytDlp = config.archive.media.ytDlp || DEFAULT_YTDLP;
     if (!fs.existsSync(ytDlp)) throw new Error(`yt-dlp not found: ${ytDlp}`);
-    const jsRuntime = config.archive.media.jsRuntimes || "node";
+    const jsRuntime = config.archive.media.jsRuntimes || resolveDenoRuntime();
     const args = ["--no-playlist", "--no-overwrites", "--format", "best[ext=mp4]/best", "--js-runtimes", jsRuntime, "--output", outputTemplate, "--print", "after_move:filepath"];
     if (config.archive.media.ffmpeg) args.push("--ffmpeg-location", config.archive.media.ffmpeg);
     args.push(item.sourceUrl);
@@ -222,7 +269,7 @@ export async function downloadQueueItem({ config, dataDir = path.join(ROOT, "dat
     });
     throw error;
   }
-  updateQueueItem(paths.queueFile, id, { status: "complete", mediaFile, transcriptFile: transcript.file, readability: transcript.readability, lastError: "", nextAttemptAt: "" });
+  updateQueueItem(paths.queueFile, id, { status: "complete", attempts: 0, mediaFile, transcriptFile: transcript.file, readability: transcript.readability, lastError: "", nextAttemptAt: "" });
   return { item, mediaFile, transcript };
 }
 
@@ -243,7 +290,10 @@ export async function consumePublicQueue({ config, dataDir = path.join(ROOT, "da
     const result = await downloadFn({ config, dataDir, id: item.id, cloudStorageRoot, now, refreshIndexes: false, log });
     return { attempted: 1, ok: true, id: item.id, result };
   } catch (error) {
-    return { attempted: 1, ok: false, id: item.id, error: error.message };
+    const updatedQueue = readJson(paths.queueFile, null);
+    const updatedItem = updatedQueue?.items?.find((row) => row.id === item.id);
+    const terminal = isTerminalStatus(updatedItem);
+    return { attempted: 1, ok: false, id: item.id, error: error.message, terminal, item: updatedItem };
   }
 }
 
@@ -253,7 +303,7 @@ export function retryQueueItem({ config, dataDir = path.join(ROOT, "data"), id, 
   const item = queue?.items?.find((row) => row.id === id);
   if (!item) throw new Error(`queue item not found: ${id}`);
   if (item.mode !== "public") throw new Error("manual Academy courses remain partial; capture another lesson through Video Transcriber");
-  return updateQueueItem(paths.queueFile, id, { status: "queued", nextAttemptAt: "", lastError: "" });
+  return updateQueueItem(paths.queueFile, id, { status: "queued", attempts: 0, nextAttemptAt: "", lastError: "" });
 }
 
 function uniqueTarget(folder, stem, ext) {
@@ -385,4 +435,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }).catch((error) => { process.stderr.write(`${error.stack || error}\n`); process.exitCode = 1; });
 }
 
-export const _internal = { MAX_PUBLIC_ATTEMPTS, MEDIA_EXTENSIONS, PUBLIC_RETRY_BACKOFF_MS, execFileP, failurePatch, hashId, manualQueueItem, readJson, supabaseVideos, writeJsonAtomic };
+export const _internal = { MAX_PUBLIC_ATTEMPTS, MEDIA_EXTENSIONS, PUBLIC_RETRY_BACKOFF_MS, execFileP, failurePatch, hashId, manualQueueItem, readJson, requeueJsRuntimeFailures, resolveDenoRuntime, supabaseVideos, writeJsonAtomic };
