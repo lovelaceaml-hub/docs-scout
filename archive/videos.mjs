@@ -190,7 +190,8 @@ export async function downloadQueueItem({ config, dataDir = path.join(ROOT, "dat
   } else {
     const ytDlp = config.archive.media.ytDlp || DEFAULT_YTDLP;
     if (!fs.existsSync(ytDlp)) throw new Error(`yt-dlp not found: ${ytDlp}`);
-    const args = ["--no-playlist", "--no-overwrites", "--format", "best[ext=mp4]/best", "--output", outputTemplate, "--print", "after_move:filepath"];
+    const jsRuntime = config.archive.media.jsRuntimes || "node";
+    const args = ["--no-playlist", "--no-overwrites", "--format", "best[ext=mp4]/best", "--js-runtimes", jsRuntime, "--output", outputTemplate, "--print", "after_move:filepath"];
     if (config.archive.media.ffmpeg) args.push("--ffmpeg-location", config.archive.media.ffmpeg);
     args.push(item.sourceUrl);
     updateQueueItem(paths.queueFile, id, { status: "downloading", attempts, lastError: "", nextAttemptAt: "" });

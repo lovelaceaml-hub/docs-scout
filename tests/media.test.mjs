@@ -129,6 +129,27 @@ test("public download uses yt-dlp without browser-cookie automation and lands di
   assert.match(result.mediaFile, /Docs Scout\/Media\/supabase/);
   assert.equal(seenArgs.includes("--cookies-from-browser"), false);
   assert.equal(seenArgs.includes("--cookies"), false);
+  assert.equal(seenArgs.includes("--js-runtimes"), true);
+  assert.equal(seenArgs[seenArgs.indexOf("--js-runtimes") + 1], "node");
+});
+
+test("public download passes a configured js runtime to yt-dlp", async () => {
+  const { root, dataDir, config } = setup();
+  config.archive.media.jsRuntimes = "node:/custom/node";
+  seedQueueCorpus(dataDir);
+  const queue = refreshQueue({ config, dataDir, cloudStorageRoot: root });
+  const item = queue.queue.items.find((row) => row.mode === "public");
+  let seenArgs;
+  const execImpl = (command, args, options, callback) => {
+    seenArgs = args;
+    const template = args[args.indexOf("--output") + 1];
+    const finished = template.replace("%(ext)s", "mp4");
+    fs.mkdirSync(path.dirname(finished), { recursive: true });
+    fs.writeFileSync(finished, "video");
+    callback(null, `${finished}\n`, "");
+  };
+  await downloadQueueItem({ config, dataDir, id: item.id, execImpl, transcribe: false, cloudStorageRoot: root });
+  assert.equal(seenArgs[seenArgs.indexOf("--js-runtimes") + 1], "node:/custom/node");
 });
 
 test("Docs Scout exposes no cookie-file input path", () => {
