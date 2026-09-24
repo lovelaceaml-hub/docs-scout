@@ -8,6 +8,8 @@
   - [User Manual](docs/USER-MANUAL.md) — how to use it
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to install or run it
   - [Creation Guide](docs/CREATION-GUIDE.md) — how it was built
+  - [Handoff](docs/HANDOFF.md) — latest changes and what was verified
+  - [Codex Handoff](docs/CODEX-HANDOFF.md) — earlier handoff notes from Codex sessions
   - [All documents →](docs/)
 
 ## What it is
@@ -25,6 +27,26 @@ Three things come out of it:
    read, backed up and indexed.
 
 Plus a same-day alert when something genuinely major lands. Silence the rest of the time.
+
+## Where it runs
+
+On Anthony's Mac, from two launchd jobs (the plists are in [`launchd/`](launchd/)):
+
+- **Daily, 08:20** — `bin/run-daily.sh`, which runs `writer/daily.mjs` (the alert check).
+- **Sunday, 08:40** — `bin/run-weekly.sh`, which runs `writer/weekly.mjs` (the three briefs,
+  guide updates and the archive refresh).
+
+The jobs call these scripts by path, so don't move or rename them. Archived text is written
+to the separate private docs-scout-archive repository, not to this one. Setup and install
+steps are in the [Setup Guide](docs/SETUP-GUIDE.md).
+
+## Running the tests
+
+```bash
+npm test          # node --test 'tests/*.test.mjs'
+```
+
+The tests use saved fixtures and fake notifiers, so they don't need secrets and don't send alerts.
 
 ## What works today
 
@@ -130,7 +152,7 @@ Every Sunday refreshes every indexed page, updates the TOC, mirrors Drive, and c
 archive. A temporary source failure keeps the last verified page instead of deleting it.
 
 ```bash
-cd /Users/anthony/Projects/docs-scout && npm run archive:verify
+npm run archive:verify   # from the repo folder
 ```
 
 That command checks the TOC, local repository and Drive mirror byte-for-byte, including the
