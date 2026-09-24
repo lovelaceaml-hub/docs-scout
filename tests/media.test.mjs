@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { exportTextArchive } from "../archive/export-text.mjs";
-import { assertSafeMediaPath, driveRelative, driveRootRelative, slug, upsertArtifact, validateMediaRoot } from "../archive/media.mjs";
+import { assertSafeMediaPath, driveRelative, driveRootRelative, migrateArchiveManifestDrivePaths, slug, upsertArtifact, validateMediaRoot } from "../archive/media.mjs";
 import { buildToc, renderToc } from "../archive/toc.mjs";
 import { assessReadability, renderTranscript, transcriptMetadata, transcribeMedia } from "../archive/transcribe.mjs";
 import { ocrImage } from "../archive/ocr.mjs";
@@ -66,6 +66,60 @@ test("media root accepts only the exact mounted Docs Scout/Media leaf", () => {
   fs.symlinkSync(path.join(root, "other-target"), path.join(driveFolder, "Media", "bad-link"));
   assert.equal(validateMediaRoot({ driveFolder, cloudStorageRoot: root }), path.join(driveFolder, "Media"));
   assert.throws(() => assertSafeMediaPath(path.join(driveFolder, "Media"), path.join(driveFolder, "Media", "bad-link", "video.mp4")), /symlink/);
+});
+
+test("archive Drive path migration is move-gated, backed up and idempotent", () => {
+  const root = temp();
+  const myDrive = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(myDrive, "Automation", "Docs Scout");
+  const legacyFolder = path.join(myDrive, "Docs Scout");
+  const archiveRoot = path.join(root, "archive");
+  fs.mkdirSync(driveFolder, { recursive: true });
+  fs.mkdirSync(legacyFolder, { recursive: true });
+  fs.mkdirSync(archiveRoot, { recursive: true });
+  const text = "Transcript fixture text.\n";
+  fs.writeFileSync(path.join(archiveRoot, "one.md"), text);
+  const original = {
+    version: 2,
+    ownerMetadata: { keep: true },
+    items: [
+      { product: "claude-code", type: "transcript", title: "One", repoPath: "one.md", drivePath: "My Drive/Docs Scout/Media/one.md", mediaPath: "My Drive/Docs Scout/Media/one.mp4", sha256: crypto.createHash("sha256").update(text).digest("hex"), unrelated: "keep" },
+    ],
+  };
+  const manifestFile = path.join(archiveRoot, "archive-manifest.json");
+  const originalText = `${JSON.stringify(original, null, 2)}\n`;
+  fs.writeFileSync(manifestFile, originalText);
+
+  assert.throws(() => migrateArchiveManifestDrivePaths({ archiveRoot, driveFolder, cloudStorageRoot: root }), /old Drive folder still exists/);
+  assert.equal(fs.readFileSync(manifestFile, "utf8"), originalText);
+  assert.equal(fs.existsSync(`${manifestFile}.pre-automation-path-migration.bak`), false);
+
+  fs.rmdirSync(legacyFolder);
+  const first = migrateArchiveManifestDrivePaths({ archiveRoot, driveFolder, cloudStorageRoot: root });
+  assert.deepEqual({ changedRows: first.changedRows, changedPaths: first.changedPaths }, { changedRows: 1, changedPaths: 2 });
+  assert.equal(fs.readFileSync(first.backupFile, "utf8"), originalText);
+  const migratedText = fs.readFileSync(manifestFile, "utf8");
+  const migrated = JSON.parse(migratedText);
+  assert.equal(migrated.ownerMetadata.keep, true);
+  assert.equal(migrated.items[0].drivePath, "My Drive/Automation/Docs Scout/Media/one.md");
+  assert.equal(migrated.items[0].mediaPath, "My Drive/Automation/Docs Scout/Media/one.mp4");
+  assert.equal(migrated.items[0].unrelated, "keep");
+
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  const toc = buildToc({ archiveRoot, outputFile: tocFile, repositoryWeb: "https://github.com/example/private", driveRelativeRoot: `${driveRootRelative(driveFolder)}/Text Archive` });
+  fs.cpSync(archiveRoot, path.join(driveFolder, "Text Archive"), { recursive: true });
+  fs.writeFileSync(path.join(driveFolder, "ARCHIVE-TOC.md"), toc.markdown);
+  fs.mkdirSync(path.join(driveFolder, "Media"), { recursive: true });
+  fs.writeFileSync(path.join(driveFolder, "Media", "one.md"), text);
+  fs.writeFileSync(path.join(driveFolder, "Media", "one.mp4"), "video fixture");
+  assert.match(toc.markdown, /My Drive\/Automation\/Docs Scout\/Media\/one\.md/);
+  assert.doesNotMatch(toc.markdown, /My Drive\/Docs Scout\/Media\/one\.md/);
+  assert.deepEqual(verifyArchive({ archiveRoot, tocFile, repositoryWeb: "https://github.com/example/private", driveFolder }), { ok: true, checked: 1, failures: [] });
+
+  const second = migrateArchiveManifestDrivePaths({ archiveRoot, driveFolder, cloudStorageRoot: root });
+  assert.deepEqual(second, { changedRows: 0, changedPaths: 0, backupFile: null });
+  assert.equal(fs.readFileSync(manifestFile, "utf8"), migratedText);
+  assert.equal(fs.readFileSync(first.backupFile, "utf8"), originalText);
 });
 
 test("queue prioritizes Anthropic, then OpenAI videos, then Supabase YouTube", () => {

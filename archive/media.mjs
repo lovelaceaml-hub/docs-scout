@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { MANIFEST_FILE, _internal as exportInternal } from "./export-text.mjs";
 import { buildToc } from "./toc.mjs";
-import { syncArchiveToDrive } from "./sync-drive.mjs";
+import { syncArchiveToDrive, validateDriveTarget } from "./sync-drive.mjs";
 
 const { safeRelative, writeIfChanged } = exportInternal;
 
@@ -181,6 +181,8 @@ export function upsertArtifact({ archiveRoot, item, text, now = new Date() }) {
 export async function refreshArchiveIndexes({ config, projectRoot, log = () => {} }) {
   const archiveRoot = config.archive.repository;
   const driveRoot = driveRootRelative(config.output.driveFolder);
+  const migration = migrateArchiveManifestDrivePaths({ archiveRoot, driveFolder: config.output.driveFolder });
+  if (migration.changedPaths) log(`archive: migrated ${migration.changedPaths} Drive path(s) in ${migration.changedRows} manifest row(s); backup ${migration.backupFile}`);
   const toc = buildToc({
     archiveRoot,
     outputFile: path.join(projectRoot, "ARCHIVE-TOC.md"),
@@ -215,4 +217,84 @@ export function driveRootRelative(driveFolder) {
     !new Set(["Docs Scout", path.join("Automation", "Docs Scout")]).has(relative)
   ) throw new Error(`refusing to construct Docs Scout Drive path outside its known folder: ${folder}`);
   return `My Drive/${relative.split(path.sep).join("/")}`;
+}
+
+/**
+ * Rewrite only archived Drive path metadata after the Drive folder has moved.
+ * The guard deliberately refuses to run while the old folder still exists or
+ * the new folder is absent, so the Automation placeholder cannot trigger it.
+ */
+export function migrateArchiveManifestDrivePaths({
+  archiveRoot,
+  driveFolder,
+  cloudStorageRoot = path.join(os.homedir(), "Library", "CloudStorage"),
+}) {
+  const driveRoot = driveRootRelative(driveFolder);
+  if (driveRoot !== "My Drive/Automation/Docs Scout") {
+    return { changedRows: 0, changedPaths: 0, backupFile: null };
+  }
+
+  validateDriveTarget({ driveFolder, driveSubfolder: "Text Archive", cloudStorageRoot });
+  const target = path.resolve(driveFolder);
+  const folderParent = path.dirname(target);
+  const myDrive = path.dirname(folderParent);
+  const legacyFolder = path.join(myDrive, "Docs Scout");
+  let targetStat;
+  try {
+    targetStat = fs.lstatSync(target);
+  } catch (error) {
+    if (error?.code === "ENOENT") throw new Error(`refusing to migrate archive paths before the new Drive folder exists: ${target}`);
+    throw error;
+  }
+  if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
+    throw new Error(`refusing to migrate archive paths through a non-directory or symlink: ${target}`);
+  }
+  try {
+    fs.lstatSync(legacyFolder);
+    throw new Error(`refusing to migrate archive paths while the old Drive folder still exists: ${legacyFolder}`);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+
+  const manifestFile = path.join(archiveRoot, MANIFEST_FILE);
+  lstatNoSymlink(manifestFile);
+  const originalText = fs.readFileSync(manifestFile, "utf8");
+  const manifestStat = fs.statSync(manifestFile);
+  const manifest = JSON.parse(originalText);
+  if (!Array.isArray(manifest.items)) throw new Error(`archive manifest has no items array: ${manifestFile}`);
+  const from = "My Drive/Docs Scout/";
+  const to = `${driveRoot}/`;
+  let changedRows = 0;
+  let changedPaths = 0;
+  for (const item of manifest.items) {
+    let changed = false;
+    for (const field of ["drivePath", "mediaPath"]) {
+      if (typeof item[field] === "string" && item[field].startsWith(from)) {
+        item[field] = `${to}${item[field].slice(from.length)}`;
+        changed = true;
+        changedPaths += 1;
+      }
+    }
+    if (changed) changedRows += 1;
+  }
+  if (changedPaths === 0) return { changedRows, changedPaths, backupFile: null };
+
+  const backupFile = `${manifestFile}.pre-automation-path-migration.bak`;
+  lstatNoSymlink(backupFile);
+  if (fs.existsSync(backupFile)) {
+    const backup = JSON.parse(fs.readFileSync(backupFile, "utf8"));
+    if (!Array.isArray(backup.items)) throw new Error(`existing archive manifest backup is invalid: ${backupFile}`);
+  } else {
+    fs.copyFileSync(manifestFile, backupFile, fs.constants.COPYFILE_EXCL);
+  }
+
+  const tmp = `${manifestFile}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", mode: manifestStat.mode & 0o777, flag: "wx" });
+    fs.renameSync(tmp, manifestFile);
+  } catch (error) {
+    try { fs.unlinkSync(tmp); } catch { /* no partial file remains */ }
+    throw error;
+  }
+  return { changedRows, changedPaths, backupFile };
 }

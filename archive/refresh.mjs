@@ -7,7 +7,7 @@ import { pullCorpus } from "./pull-docs.mjs";
 import { exportTextArchive } from "./export-text.mjs";
 import { buildToc } from "./toc.mjs";
 import { syncArchiveToDrive } from "./sync-drive.mjs";
-import { driveRootRelative } from "./media.mjs";
+import { driveRootRelative, migrateArchiveManifestDrivePaths } from "./media.mjs";
 import { consumePublicQueue, importWatchFolder, isTerminalStatus, refreshQueue } from "./videos.mjs";
 import { commitAndPush } from "../writer/lib/gitCommit.mjs";
 
@@ -98,6 +98,10 @@ export async function refreshTextArchive({
   let commit = null;
   try {
     exported = exportFn({ dataDir, archiveRoot: archiveCfg.repository, corpora, now, log });
+    if (syncDrive) {
+      const migration = migrateArchiveManifestDrivePaths({ archiveRoot: archiveCfg.repository, driveFolder: config.output.driveFolder });
+      if (migration.changedPaths) log(`archive: migrated ${migration.changedPaths} Drive path(s) in ${migration.changedRows} manifest row(s); backup ${migration.backupFile}`);
+    }
     toc = tocFn({
       archiveRoot: archiveCfg.repository,
       outputFile: path.join(projectRoot, "ARCHIVE-TOC.md"),
