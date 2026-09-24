@@ -78,12 +78,12 @@ test("TOC, local archive and Drive mirror verify byte-for-byte", async () => {
   const dataDir = path.join(root, "data");
   const archiveRoot = path.join(root, "archive");
   const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
-  const driveFolder = path.join(driveParent, "Docs Scout");
-  fs.mkdirSync(driveParent, { recursive: true });
+  const driveFolder = path.join(driveParent, "Automation", "Docs Scout");
+  fs.mkdirSync(path.dirname(driveFolder), { recursive: true });
   seedCorpus(dataDir);
   exportTextArchive({ dataDir, archiveRoot, corpora: [corpus] });
   const tocFile = path.join(root, "ARCHIVE-TOC.md");
-  buildToc({ archiveRoot, outputFile: tocFile, repositoryWeb: "https://github.com/example/private", driveRelativeRoot: "My Drive/Docs Scout/Text Archive" });
+  buildToc({ archiveRoot, outputFile: tocFile, repositoryWeb: "https://github.com/example/private", driveRelativeRoot: "My Drive/Automation/Docs Scout/Text Archive" });
   const fakeRsync = (cmd, args, opts, cb) => {
     const source = args.at(-2);
     const destination = args.at(-1);
@@ -102,11 +102,12 @@ test("TOC, local archive and Drive mirror verify byte-for-byte", async () => {
 
 test("Drive sync refuses a broad or ambiguous target", () => {
   const root = temp();
-  const driveFolder = path.join(root, "GoogleDrive-test", "My Drive", "Docs Scout");
+  const driveFolder = path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout");
   fs.mkdirSync(path.dirname(driveFolder), { recursive: true });
   assert.throws(() => validateDriveTarget({ driveFolder, driveSubfolder: "..", cloudStorageRoot: root }), /unsafe/);
   assert.throws(() => validateDriveTarget({ driveFolder, driveSubfolder: "Other Archive", cloudStorageRoot: root }), /unsafe/);
   assert.equal(validateDriveTarget({ driveFolder, driveSubfolder: "Text Archive", cloudStorageRoot: root }), path.join(driveFolder, "Text Archive"));
+  assert.equal(validateDriveTarget({ driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Docs Scout"), driveSubfolder: "Text Archive", cloudStorageRoot: root }), path.join(root, "GoogleDrive-test", "My Drive", "Docs Scout", "Text Archive"));
   const broad = path.join(root, "foo");
   fs.mkdirSync(path.dirname(broad), { recursive: true });
   assert.throws(() => validateDriveTarget({ driveFolder: broad, driveSubfolder: "Text Archive", cloudStorageRoot: root }), /refusing to sync outside/);
@@ -127,7 +128,7 @@ test("a changed docs page flows through the weekly refresh into the same archive
   let sourceText = "# Hooks\n\nVersion one has enough real text for the archive.\n";
   const config = {
     archive: { repository: archiveRoot, repositoryWeb: "https://github.com/example/archive", products: ["claude-code"], corpora: [corpus], driveSubfolder: "Text Archive" },
-    output: { driveFolder: path.join(root, "drive") },
+    output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
   };
   const pullFn = async () => {
     seedCorpus(dataDir, sourceText, "2026-08-03T10:00:00.000Z");
@@ -136,6 +137,7 @@ test("a changed docs page flows through the weekly refresh into the same archive
   const noopCommit = async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null });
   const first = await refreshTextArchive({ config, dataDir, projectRoot, syncDrive: false, push: false, pullFn, commitFn: noopCommit });
   assert.equal(first.ok, true);
+  assert.match(fs.readFileSync(path.join(projectRoot, "ARCHIVE-TOC.md"), "utf8"), /My Drive\/Automation\/Docs Scout\/Text Archive/);
   const archived = path.join(archiveRoot, "claude-code", "docs", "hooks.md");
   assert.match(fs.readFileSync(archived, "utf8"), /Version one/);
 
@@ -162,7 +164,7 @@ test("the weekly refresh consumes at most one public video queue item", async ()
       driveSubfolder: "Text Archive",
       media: { enabled: true },
     },
-    output: { driveFolder: path.join(root, "drive") },
+    output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
   };
   let publicCalls = 0;
   const result = await refreshTextArchive({
@@ -321,7 +323,7 @@ test("a single long-standing terminal video stays quiet and does not make refres
       driveSubfolder: "Text Archive",
       media: { enabled: true },
     },
-    output: { driveFolder: path.join(root, "drive") },
+    output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
   };
 
   // Seed video queue with 1 long-standing needs-review item
@@ -381,7 +383,7 @@ test("refreshTextArchive reports ok:false when terminal video count increases or
       driveSubfolder: "Text Archive",
       media: { enabled: true },
     },
-    output: { driveFolder: path.join(root, "drive") },
+    output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
   };
 
   const qDir = path.join(dataDir, "video-queue");
@@ -484,5 +486,3 @@ test("allowlist files do not contain em dash or en dash characters", () => {
     assert.equal(hasEnDash, false, `${rel} contains en dash (U+2013)`);
   }
 });
-
-

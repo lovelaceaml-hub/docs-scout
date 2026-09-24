@@ -28,14 +28,17 @@ export function validateDriveTarget({
   if (!fs.existsSync(parent)) throw new Error(`${parent} is not mounted`);
   const resolvedFolder = path.resolve(driveFolder);
   const resolvedCloudStorage = path.resolve(cloudStorageRoot);
-  const myDrive = path.dirname(resolvedFolder);
+  const folderParent = path.dirname(resolvedFolder);
+  const myDrive = path.basename(folderParent) === "Automation" ? path.dirname(folderParent) : folderParent;
+  const folderRelativeToMyDrive = path.relative(myDrive, resolvedFolder);
   const googleMount = path.dirname(myDrive);
+  const isDocsScoutFolder = folderRelativeToMyDrive === "Docs Scout" || folderRelativeToMyDrive === path.join("Automation", "Docs Scout");
   const withinCloudStorage = path.relative(resolvedCloudStorage, resolvedFolder);
   if (
     withinCloudStorage.startsWith("..") ||
     path.isAbsolute(withinCloudStorage) ||
-    path.basename(resolvedFolder) !== "Docs Scout" ||
     path.basename(myDrive) !== "My Drive" ||
+    !isDocsScoutFolder ||
     !/^GoogleDrive-[^/]+$/.test(path.basename(googleMount)) ||
     path.dirname(googleMount) !== resolvedCloudStorage
   ) {
@@ -47,7 +50,8 @@ export function validateDriveTarget({
   // Check every existing part of the mounted-Drive tail before creating the
   // archive folder; this also catches a symlinked `Text Archive` left behind
   // after an external move.
-  for (const candidate of [resolvedCloudStorage, googleMount, myDrive, resolvedFolder, target]) {
+  const automation = path.join(myDrive, "Automation");
+  for (const candidate of [resolvedCloudStorage, googleMount, myDrive, ...(folderRelativeToMyDrive.startsWith(`Automation${path.sep}`) ? [automation] : []), resolvedFolder, target]) {
     try {
       if (fs.lstatSync(candidate).isSymbolicLink()) throw new Error(`refusing to sync through a symlink: ${candidate}`);
     } catch (error) {

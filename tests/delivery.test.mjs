@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { copyBriefsToDrive, driveAvailable, findPython, markdownToDocx } from "../writer/lib/driveCopy.mjs";
+import { copyBriefsToDrive, defaultDriveFolder, driveAvailable, findPython, markdownToDocx } from "../writer/lib/driveCopy.mjs";
 import { commitAndPush } from "../writer/lib/gitCommit.mjs";
 
 function tmpDir() {
@@ -43,6 +43,10 @@ test("driveAvailable checks the PARENT, because an unmounted path just looks emp
   const dir = tmpDir();
   assert.equal(driveAvailable(path.join(dir, "Docs Scout")), true, "the parent exists, so the folder may be created");
   assert.equal(driveAvailable(path.join(dir, "not-mounted", "Docs Scout")), false);
+});
+
+test("fallback Drive folder points to Automation/Docs Scout", () => {
+  assert.match(defaultDriveFolder(), /My Drive[\\/]Automation[\\/]Docs Scout$/);
 });
 
 test("each brief becomes one dated Word file named after the brief", async () => {

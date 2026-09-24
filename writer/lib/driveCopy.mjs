@@ -48,6 +48,7 @@ export function defaultDriveFolder() {
     "CloudStorage",
     "GoogleDrive-lovelace.aml@gmail.com",
     "My Drive",
+    "Automation",
     "Docs Scout",
   );
 }

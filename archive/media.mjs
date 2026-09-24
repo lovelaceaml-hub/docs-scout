@@ -93,19 +93,23 @@ export function validateMediaRoot({
 }) {
   if (mediaSubfolder !== "Media") throw new Error(`unsafe Drive media subfolder: ${mediaSubfolder}`);
   const docsScout = path.resolve(driveFolder || "");
-  const myDrive = path.dirname(docsScout);
+  const folderParent = path.dirname(docsScout);
+  const myDrive = path.basename(folderParent) === "Automation" ? path.dirname(folderParent) : folderParent;
   const mount = path.dirname(myDrive);
+  const folderRelativeToMyDrive = path.relative(myDrive, docsScout);
+  const isDocsScoutFolder = folderRelativeToMyDrive === "Docs Scout" || folderRelativeToMyDrive === path.join("Automation", "Docs Scout");
   const cloud = path.resolve(cloudStorageRoot);
   const inside = path.relative(cloud, docsScout);
   if (
     !driveFolder || inside.startsWith("..") || path.isAbsolute(inside) ||
-    path.basename(docsScout) !== "Docs Scout" || path.basename(myDrive) !== "My Drive" ||
+    !isDocsScoutFolder || path.basename(myDrive) !== "My Drive" ||
     !/^GoogleDrive-[^/]+$/.test(path.basename(mount)) || path.dirname(mount) !== cloud
   ) {
     throw new Error(`refusing media outside mounted Google Drive/Docs Scout: ${docsScout}`);
   }
   const mediaRoot = path.join(docsScout, mediaSubfolder);
-  for (const candidate of [cloud, mount, myDrive, docsScout, mediaRoot]) lstatNoSymlink(candidate);
+  const automation = path.join(myDrive, "Automation");
+  for (const candidate of [cloud, mount, myDrive, ...(folderRelativeToMyDrive.startsWith(`Automation${path.sep}`) ? [automation] : []), docsScout, mediaRoot]) lstatNoSymlink(candidate);
   if (fs.existsSync(mediaRoot)) assertSafeMediaPath(docsScout, mediaRoot);
   return mediaRoot;
 }
@@ -176,11 +180,12 @@ export function upsertArtifact({ archiveRoot, item, text, now = new Date() }) {
 
 export async function refreshArchiveIndexes({ config, projectRoot, log = () => {} }) {
   const archiveRoot = config.archive.repository;
+  const driveRoot = driveRootRelative(config.output.driveFolder);
   const toc = buildToc({
     archiveRoot,
     outputFile: path.join(projectRoot, "ARCHIVE-TOC.md"),
     repositoryWeb: config.archive.repositoryWeb,
-    driveRelativeRoot: `My Drive/Docs Scout/${config.archive.driveSubfolder || "Text Archive"}`,
+    driveRelativeRoot: `${driveRoot}/${config.archive.driveSubfolder || "Text Archive"}`,
     log,
   });
   const drive = await syncArchiveToDrive({
@@ -197,5 +202,17 @@ export function driveRelative(config, absolute) {
   const root = path.resolve(config.output.driveFolder);
   const rel = path.relative(root, path.resolve(absolute));
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(`path is not inside Docs Scout Drive folder: ${absolute}`);
-  return `My Drive/Docs Scout/${rel.split(path.sep).join("/")}`;
+  return `${driveRootRelative(root)}/${rel.split(path.sep).join("/")}`;
+}
+
+export function driveRootRelative(driveFolder) {
+  const folder = path.resolve(driveFolder || "");
+  const folderParent = path.dirname(folder);
+  const myDrive = path.basename(folderParent) === "Automation" ? path.dirname(folderParent) : folderParent;
+  const relative = path.relative(myDrive, folder);
+  if (
+    path.basename(myDrive) !== "My Drive" ||
+    !new Set(["Docs Scout", path.join("Automation", "Docs Scout")]).has(relative)
+  ) throw new Error(`refusing to construct Docs Scout Drive path outside its known folder: ${folder}`);
+  return `My Drive/${relative.split(path.sep).join("/")}`;
 }

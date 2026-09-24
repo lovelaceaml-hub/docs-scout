@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MANIFEST_FILE } from "./export-text.mjs";
 import { renderToc } from "./toc.mjs";
+import { driveRootRelative } from "./media.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -34,7 +35,8 @@ export function verifyArchive({ archiveRoot, tocFile, repositoryWeb, driveFolder
   } catch (err) {
     return { ok: false, checked: 0, failures: [`manifest unreadable: ${err.message}`] };
   }
-  const expectedToc = renderToc({ manifest, repositoryWeb, driveRelativeRoot: `My Drive/Docs Scout/${driveSubfolder}` });
+  const driveRoot = driveFolder ? driveRootRelative(driveFolder) : "My Drive/Docs Scout";
+  const expectedToc = renderToc({ manifest, repositoryWeb, driveRelativeRoot: `${driveRoot}/${driveSubfolder}` });
   try {
     if (fs.readFileSync(tocFile, "utf8") !== expectedToc) failures.push("ARCHIVE-TOC.md does not exactly match archive-manifest.json");
   } catch (err) {
@@ -50,7 +52,7 @@ export function verifyArchive({ archiveRoot, tocFile, repositoryWeb, driveFolder
       else if (hashFile(mirror) !== item.sha256) failures.push(`Drive hash mismatch: ${item.repoPath}`);
       for (const [field, label] of [["drivePath", "Drive text"], ["mediaPath", "Drive media"]]) {
         if (!item[field]) continue;
-        const prefix = "My Drive/Docs Scout/";
+        const prefix = `${driveRoot}/`;
         if (!item[field].startsWith(prefix)) {
           failures.push(`${label} path is outside Docs Scout: ${item[field]}`);
           continue;

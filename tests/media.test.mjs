@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { exportTextArchive } from "../archive/export-text.mjs";
-import { assertSafeMediaPath, slug, upsertArtifact, validateMediaRoot } from "../archive/media.mjs";
+import { assertSafeMediaPath, driveRelative, driveRootRelative, slug, upsertArtifact, validateMediaRoot } from "../archive/media.mjs";
 import { buildToc, renderToc } from "../archive/toc.mjs";
 import { assessReadability, renderTranscript, transcriptMetadata, transcribeMedia } from "../archive/transcribe.mjs";
 import { ocrImage } from "../archive/ocr.mjs";
@@ -54,7 +54,13 @@ function seedQueueCorpus(dataDir) {
 test("media root accepts only the exact mounted Docs Scout/Media leaf", () => {
   const { root, driveFolder } = setup();
   assert.equal(validateMediaRoot({ driveFolder, cloudStorageRoot: root }), path.join(driveFolder, "Media"));
+  const relocated = path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout");
+  fs.mkdirSync(path.dirname(relocated), { recursive: true });
+  assert.equal(validateMediaRoot({ driveFolder: relocated, cloudStorageRoot: root }), path.join(relocated, "Media"));
+  assert.equal(driveRootRelative(relocated), "My Drive/Automation/Docs Scout");
+  assert.equal(driveRelative({ output: { driveFolder: relocated } }, path.join(relocated, "Media", "lesson.mp4")), "My Drive/Automation/Docs Scout/Media/lesson.mp4");
   assert.throws(() => validateMediaRoot({ driveFolder: path.join(root, "other"), cloudStorageRoot: root }), /refusing media outside/);
+  assert.throws(() => validateMediaRoot({ driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Archive", "Docs Scout"), cloudStorageRoot: root }), /refusing media outside/);
   assert.throws(() => validateMediaRoot({ driveFolder, mediaSubfolder: "Videos", cloudStorageRoot: root }), /unsafe/);
   fs.mkdirSync(path.join(driveFolder, "Media"));
   fs.symlinkSync(path.join(root, "other-target"), path.join(driveFolder, "Media", "bad-link"));
@@ -563,4 +569,3 @@ test("an unparseable queue file does not crash refreshQueue", () => {
   const result = refreshQueue({ config, dataDir, cloudStorageRoot: root });
   assert.equal(result.counts.total >= 1, true);
 });
-

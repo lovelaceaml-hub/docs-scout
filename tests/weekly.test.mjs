@@ -74,7 +74,7 @@ test("a real week writes three briefs, sends exactly one ping, and commits", asy
   const s = stubs();
 
   const summary = await runWeekly({
-    config: {},
+    config: { output: { driveFolder: "/Users/example/Library/CloudStorage/GoogleDrive-test/My Drive/Automation/Docs Scout" } },
     now: "2026-08-02T08:40:00.000Z",
     dataDir,
     digestsDir,
@@ -86,6 +86,7 @@ test("a real week writes three briefs, sends exactly one ping, and commits", asy
   assert.equal(summary.factCount, 2);
   assert.deepEqual(summary.briefs.map((b) => `${b.id}:${b.count}`), ["ai-tools:1", "web-stack:1", "ai-news:0"]);
   assert.equal(s.calls.notify.length, 1, "exactly one ping for all three briefs");
+  assert.equal(s.calls.drive[0].folder, "/Users/example/Library/CloudStorage/GoogleDrive-test/My Drive/Automation/Docs Scout");
   assert.match(s.calls.notify[0].title, /3 briefs ready/);
   assert.match(s.calls.notify[0].body, /AI Tools 1 · Web Stack 1 · AI News 0/);
   assert.match(s.calls.notify[0].body, /Google Drive/);

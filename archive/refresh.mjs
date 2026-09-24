@@ -7,6 +7,7 @@ import { pullCorpus } from "./pull-docs.mjs";
 import { exportTextArchive } from "./export-text.mjs";
 import { buildToc } from "./toc.mjs";
 import { syncArchiveToDrive } from "./sync-drive.mjs";
+import { driveRootRelative } from "./media.mjs";
 import { consumePublicQueue, importWatchFolder, isTerminalStatus, refreshQueue } from "./videos.mjs";
 import { commitAndPush } from "../writer/lib/gitCommit.mjs";
 
@@ -101,7 +102,7 @@ export async function refreshTextArchive({
       archiveRoot: archiveCfg.repository,
       outputFile: path.join(projectRoot, "ARCHIVE-TOC.md"),
       repositoryWeb: archiveCfg.repositoryWeb,
-      driveRelativeRoot: `My Drive/Docs Scout/${archiveCfg.driveSubfolder || "Text Archive"}`,
+      driveRelativeRoot: `${driveRootRelative(config.output.driveFolder)}/${archiveCfg.driveSubfolder || "Text Archive"}`,
       log,
     });
     if (syncDrive) {
