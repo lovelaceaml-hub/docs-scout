@@ -28,7 +28,7 @@
 
   "ai": {
     "_comment": "Model-per-stage, see the plan's 'Pipeline and models' section. Fallback chains (retry model, deterministic fallback) live in code, not here — only the primary model choice is config.",
-    "triage": { "model": "haiku", "retryModel": "sonnet", "timeoutMs": 120000 },
+    "triage": { "model": "haiku", "retryModel": "sonnet", "timeoutMs": 180000, "batchSize": 25, "_comment": "Facts go to the model in chunks of batchSize, one call (and one timeout) per chunk. A single call over 58-78 facts timed out at 120s on Sept 29-30 2026; 78 facts took 85s on haiku even off-peak." },
     "alertGate": { "model": "sonnet", "timeoutMs": 120000 },
     "alertProse": { "model": "sonnet", "timeoutMs": 120000 },
     "digest": {

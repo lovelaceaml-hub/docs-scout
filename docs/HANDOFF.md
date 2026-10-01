@@ -1,5 +1,35 @@
 # Docs Scout: Handoff
 
+## September 30, 2026 (daily triage timeouts, weekly Drive mirror and video leg)
+
+### What Changed
+
+1. **Daily triage runs in chunks (`writer/triage.mjs`, `config/config.json`)**
+   - Cause: on Sept 29 (58 facts) and Sept 30 (78 facts) one `claude -p` call over the whole sheet timed out at 120s on haiku and again on sonnet, so triage fell back and the alert path was off. Haiku in this CLI thinks by default (`--output-format json` showed 3,395 of 3,462 output tokens were thinking for a 3-fact prompt), so latency is large and varies; 78 facts took 85s even off-peak.
+   - Facts now go out in chunks of `ai.triage.batchSize` (25), one call and one timeout (now 180s) per chunk, merged back in sheet order. A chunk that fails on both models falls back for its own facts only. If both models fail to *run* on a chunk, later chunks skip the model so a bad morning costs one chunk of timeouts, not four.
+
+2. **Drive mirror no longer reads placeholders (`archive/sync-drive.mjs`)**
+   - Cause: 461 of 464 mirror files were cloud-only (`ls -lO`: `compressed,dataless`). macOS `/usr/bin/rsync` is openrsync, whose receiver `mmap()`s the existing destination file of anything it updates, `--whole-file` or not; `--ignore-times` made that every file. The mmap of a dataless file fails with EDEADLK and aborts the run, so the Sept 22 fix did not work (Sept 27 failed the same way). Every weekly since Sept 6 failed here, and because it throws before the archive commit, docs-scout-archive has not committed since Aug 30.
+   - Out-of-date files whose Drive copy exists are now replaced first by temp file + rename (the old copy is never opened), carrying the source mtime. `--ignore-times` is dropped, so rsync's size+mtime check skips unchanged placeholders. That is safe because export-text writes a file only when its content changes. rsync still handles new files, deletions (floor and `--max-delete` unchanged) and metadata. The TOC copy uses the same replace.
+
+3. **yt-dlp format (`archive/videos.mjs`)**: `best[ext=mp4]/best` matches only pre-muxed files, which YouTube no longer offers for either queued Supabase video ("Requested format is not available"). Now `--format "bv*+ba/b" --format-sort "res:1080,ext:mp4:m4a" --merge-output-format mp4` (merged by the configured ffmpeg). yt-dlp 2026.08.19 is the newest release, so it was not updated.
+
+4. **weekly.log**: the final stdout line now carries a compact archive summary instead of every pulled page, the manifest (twice) and the TOC body (~927KB to ~1.8KB per run).
+
+### Verification
+
+- `npm test`: 394 pass, 0 fail (7 new tests).
+- Live triage (real `claude -p`, no notify) on the saved Sept 29 and Sept 30 sheets: all facts classified by haiku, line numbers correct, 4 chunks at 44-77s each (Sept 30) and 3 at 59-67s (Sept 29).
+- Live Drive sync step in isolation: 292 placeholders replaced, 62 new files, 0 deletions, no error; a second run was a no-op with 171 placeholders still present. `node archive/verify.mjs`: `{"ok":true,"checked":521,"failures":[]}`.
+- yt-dlp: the old selector reproduces the error on both queued videos; the new one selects 1080p + original-language audio. A real download to a scratch folder merged to mp4 (video + AAC) with the configured ffmpeg.
+
+### Not changed, worth knowing
+
+- `node writer/daily.mjs --dry-run` is not side-effect free: `collectAll` records the ledger regardless, and dry-run skips the facts sidecar, so that day's facts are consumed and never reach Sunday's brief.
+- The weekly heartbeat stays red while `x-timeline` fails: both mirrors were down on Sept 30 (xcancel HTTP 451, nitter.poast.org no connection).
+- The Drive floor refuses any drop in entry count, so a week where more pages are removed upstream than added will block the mirror until `data/state/drive-sync.json` is reset.
+- `runCodex`'s default model `gpt-5.6-sol` is never used (the only caller, `scripts/build-guide.mjs`, passes `gpt-5.6-terra` from config).
+
 ## September 22, 2026 (Lane B, Unit B2: Drive Mirror and Video Leg)
 
 ### What Changed

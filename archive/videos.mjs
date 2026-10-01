@@ -238,7 +238,12 @@ export async function downloadQueueItem({ config, dataDir = path.join(ROOT, "dat
     const ytDlp = config.archive.media.ytDlp || DEFAULT_YTDLP;
     if (!fs.existsSync(ytDlp)) throw new Error(`yt-dlp not found: ${ytDlp}`);
     const jsRuntime = config.archive.media.jsRuntimes || resolveDenoRuntime();
-    const args = ["--no-playlist", "--no-overwrites", "--format", "best[ext=mp4]/best", "--js-runtimes", jsRuntime, "--output", outputTemplate, "--print", "after_move:filepath"];
+    // `best` alone only matches a pre-muxed audio+video file, and YouTube often
+    // no longer offers one ("Requested format is not available" for both public
+    // Supabase videos, Sept 2026). Best video + best audio merged by the
+    // configured ffmpeg, falling back to any single file; the sort caps it at
+    // 1080p and prefers mp4/m4a so the Drive copy stays a plain .mp4.
+    const args = ["--no-playlist", "--no-overwrites", "--format", "bv*+ba/b", "--format-sort", "res:1080,ext:mp4:m4a", "--merge-output-format", "mp4", "--js-runtimes", jsRuntime, "--output", outputTemplate, "--print", "after_move:filepath"];
     if (config.archive.media.ffmpeg) args.push("--ffmpeg-location", config.archive.media.ffmpeg);
     args.push(item.sourceUrl);
     updateQueueItem(paths.queueFile, id, { status: "downloading", attempts, lastError: "", nextAttemptAt: "" });

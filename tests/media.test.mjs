@@ -191,6 +191,12 @@ test("public download uses yt-dlp without browser-cookie automation and lands di
   assert.equal(seenArgs.includes("--cookies"), false);
   assert.equal(seenArgs.includes("--js-runtimes"), true);
   assert.match(seenArgs[seenArgs.indexOf("--js-runtimes") + 1], /^deno(:.+)?$/);
+  // `best` alone (pre-muxed only) is "Requested format is not available" on
+  // current YouTube; merged video+audio with a single-file fallback is not.
+  const format = seenArgs[seenArgs.indexOf("--format") + 1];
+  assert.equal(format, "bv*+ba/b");
+  assert.equal(seenArgs[seenArgs.indexOf("--merge-output-format") + 1], "mp4");
+  assert.match(seenArgs[seenArgs.indexOf("--format-sort") + 1], /res:1080/);
 });
 
 test("public download passes a configured js runtime to yt-dlp", async () => {

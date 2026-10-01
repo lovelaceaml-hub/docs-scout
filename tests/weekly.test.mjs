@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runWeekly, alertedDays } from "../writer/weekly.mjs";
+import { runWeekly, alertedDays, _internal as weeklyInternal } from "../writer/weekly.mjs";
 import { saveFactsSidecar, stemFor } from "../collector/lib/factsArchive.mjs";
 
 function tmpDataDir() {
@@ -388,4 +388,39 @@ test("the weekly run refreshes the archive after delivery and reports an archive
   assert.equal(summary.archive.ok, false);
   assert.equal(s.calls.heartbeat[0].ok, false);
   assert.match(s.calls.heartbeat[0].detail, /Drive mirror unavailable/);
+});
+
+test("the end-of-run log line drops the archive's page lists, manifest and TOC body but keeps its outcome", () => {
+  const big = Array.from({ length: 500 }, (_, i) => ({ path: `docs/page-${i}.md`, sha256: "x".repeat(64) }));
+  const summary = {
+    factCount: 3,
+    briefs: [{ id: "ai-tools", count: 3 }],
+    archive: {
+      ok: false,
+      errors: ["rsync failed: boom"],
+      pulls: [{ pages: big }],
+      exported: { items: 500, manifest: { items: big } },
+      toc: { rows: 500, markdown: "#".repeat(100000), manifest: { items: big } },
+      drive: { target: "/drive/Text Archive", entryCount: 600, replaced: 7 },
+      commit: { committed: 0 },
+      publicVideo: { id: "supabase-1", ok: false, error: "yt-dlp failed", item: { huge: big } },
+      videoQueue: { queue: { items: big } },
+      terminalVideos: 0,
+    },
+  };
+  const out = weeklyInternal.compactSummary(summary);
+  assert.ok(JSON.stringify(out).length < 2000);
+  assert.deepEqual(out.archive, {
+    ok: false,
+    errors: ["rsync failed: boom"],
+    items: 500,
+    tocRows: 500,
+    drive: { target: "/drive/Text Archive", entryCount: 600, replaced: 7 },
+    commit: { committed: 0 },
+    publicVideo: { id: "supabase-1", ok: false, error: "yt-dlp failed" },
+    terminalVideos: 0,
+  });
+  assert.equal(out.factCount, 3);
+  assert.equal(summary.archive.pulls.length, 1, "the in-memory summary is not mutated");
+  assert.equal(weeklyInternal.compactSummary({ factCount: 0, archive: null }).archive, null);
 });

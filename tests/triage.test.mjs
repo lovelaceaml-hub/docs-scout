@@ -150,3 +150,89 @@ test("triage() honours config.ai.triage model overrides", async () => {
   await triage({ facts, config: { ai: { triage: { model: "custom-primary" } } }, runModel });
   assert.deepEqual(seen, ["custom-primary"]);
 });
+
+test("triage() sends facts in chunks of batchSize, numbers each chunk from 1, and maps results back to sheet line numbers", async () => {
+  const facts = Array.from({ length: 60 }, (_, i) => fact({ title: `Fact ${i + 1}` }));
+  const prompts = [];
+  const runModel = async (prompt) => {
+    prompts.push(prompt);
+    const count = (prompt.match(/^\[\d+\] area=/gm) || []).length;
+    const lines = [];
+    for (let n = 1; n <= count; n += 1) lines.push(`${n}|OFFICIAL|no|ok`);
+    // Chunk 3 (facts 51-60): flag its 2nd fact, i.e. sheet fact 52.
+    if (prompts.length === 3) lines[1] = "2|MAJOR|no|breaking change with a date";
+    return lines.join("\n");
+  };
+  const result = await triage({ facts, config: { ai: { triage: { batchSize: 25 } } }, runModel });
+  assert.equal(prompts.length, 3);
+  assert.match(prompts[0], /\[25\][\s\S]*Fact 25/);
+  assert.doesNotMatch(prompts[0], /Fact 26\b/);
+  assert.match(prompts[2], /\[1\][^\n]*\ntitle: Fact 51\b/);
+  assert.equal(result.ok, true);
+  assert.equal(result.usedModel, "haiku");
+  assert.equal(result.results.length, 60);
+  assert.deepEqual(result.results.map((r) => r.lineNo), Array.from({ length: 60 }, (_, i) => i + 1));
+  const majors = result.results.filter((r) => r.tier === "MAJOR");
+  assert.equal(majors.length, 1);
+  assert.equal(majors[0].lineNo, 52);
+});
+
+test("triage() defaults to chunks of 25 and a 180s per-call timeout", async () => {
+  const facts = Array.from({ length: 26 }, () => fact());
+  const seen = [];
+  const runModel = async (prompt, opts) => {
+    seen.push(opts.timeoutMs);
+    return "1|OFFICIAL|no|ok";
+  };
+  await triage({ facts, config: {}, runModel });
+  assert.deepEqual(seen, [180000, 180000]);
+});
+
+test("triage() falls back only for a chunk that fails; a MAJOR in a healthy chunk survives", async () => {
+  const facts = Array.from({ length: 4 }, () => fact({ tier: "official" }));
+  let call = 0;
+  const runModel = async () => {
+    call += 1;
+    if (call <= 2) return "unparseable nonsense"; // chunk 1: haiku + sonnet both unparseable
+    return "1|MAJOR|no|breaking\n2|OFFICIAL|no|ok"; // chunk 2 on haiku
+  };
+  const logs = [];
+  const result = await triage({ facts, config: { ai: { triage: { batchSize: 2 } } }, runModel, log: (m) => logs.push(m) });
+  assert.equal(call, 3, "an unparseable chunk must not stop later chunks from being tried");
+  assert.equal(result.ok, false);
+  assert.equal(result.usedModel, "haiku");
+  assert.deepEqual(result.results.map((r) => r.tier), ["OFFICIAL", "OFFICIAL", "MAJOR", "OFFICIAL"]);
+  assert.equal(result.results[2].lineNo, 3);
+  assert.match(result.results[0].reason, /deterministic fallback/);
+  assert.ok(logs.some((l) => l.includes("1 of 2 chunk(s) failed")));
+});
+
+test("triage() stops calling the model after a chunk where both attempts fail to run (timeouts) — bounded worst case", async () => {
+  const facts = Array.from({ length: 6 }, () => fact());
+  let calls = 0;
+  const runModel = async () => {
+    calls += 1;
+    throw new Error("timed out after 180000ms");
+  };
+  const logs = [];
+  const result = await triage({ facts, config: { ai: { triage: { batchSize: 2 } } }, runModel, log: (m) => logs.push(m) });
+  assert.equal(calls, 2, "only the first chunk's two attempts are spent");
+  assert.equal(result.ok, false);
+  assert.equal(result.usedModel, null);
+  assert.equal(result.results.length, 6);
+  for (const r of result.results) assert.notEqual(r.tier, "MAJOR");
+  assert.ok(logs.some((l) => l.includes("falling back to deterministic")));
+});
+
+test("triage() reports every model it used when chunks needed different ones", async () => {
+  const facts = Array.from({ length: 2 }, () => fact());
+  let call = 0;
+  const runModel = async (prompt, opts) => {
+    call += 1;
+    if (call === 2 && opts.model === "haiku") throw new Error("exit 1");
+    return "1|OFFICIAL|no|ok";
+  };
+  const result = await triage({ facts, config: { ai: { triage: { batchSize: 1 } } }, runModel });
+  assert.equal(result.ok, true);
+  assert.equal(result.usedModel, "haiku+sonnet");
+});

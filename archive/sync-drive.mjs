@@ -75,6 +75,68 @@ export function countArchiveEntries(dir) {
   return count;
 }
 
+/**
+ * Replace a Drive file WITHOUT ever opening the old copy: write a hidden temp
+ * file beside it with the source's mode and times, then rename it over.
+ * rename(2) only unlinks the old inode, so a cloud-only placeholder is never
+ * read. A crash leaves at most one hidden .tmp, which the next run's
+ * rsync --delete removes (it is not in the source).
+ */
+function replaceWithoutReading(src, dest, srcStat = fs.statSync(src)) {
+  const tmp = path.join(path.dirname(dest), `.${path.basename(dest)}.docs-scout-${process.pid}.tmp`);
+  try {
+    fs.copyFileSync(src, tmp);
+    fs.chmodSync(tmp, srcStat.mode & 0o777);
+    fs.utimesSync(tmp, srcStat.atime, srcStat.mtime);
+    fs.renameSync(tmp, dest);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
+/**
+ * Why this exists: Google Drive evicts mirror files to cloud-only placeholders
+ * (`ls -lO` shows `compressed,dataless`; 461 of 464 were on 2026-09-30).
+ * macOS's /usr/bin/rsync is openrsync, and its receiver mmap()s the EXISTING
+ * destination file of anything it updates, --whole-file or not. A page fault
+ * on a dataless file cannot fetch from the network, so mmap fails with EDEADLK
+ * ("archive-manifest.json: mmap: Resource deadlock avoided") and the whole
+ * rsync aborts. So every out-of-date file whose Drive copy already exists is
+ * replaced here first, never reading the old copy. rsync then finds nothing
+ * left to update but new files, deletions and directory metadata, and its
+ * size+mtime quick check skips unchanged placeholders without opening them.
+ * The quick check is safe: export-text writes a file (temp + rename, so a new
+ * mtime) only when its content changed.
+ */
+export function replaceOutdatedDriveFiles(sourceDir, targetDir) {
+  let replaced = 0;
+  for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
+    if (entry.name === ".git" || entry.name === ".DS_Store") continue;
+    const src = path.join(sourceDir, entry.name);
+    const dest = path.join(targetDir, entry.name);
+    if (entry.isDirectory()) {
+      replaced += replaceOutdatedDriveFiles(src, dest);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    let destStat;
+    try {
+      destStat = fs.lstatSync(dest);
+    } catch (err) {
+      if (err?.code === "ENOENT" || err?.code === "ENOTDIR") continue; // new file: rsync creates it
+      throw err;
+    }
+    if (!destStat.isFile()) continue;
+    const srcStat = fs.statSync(src);
+    const sameSecond = Math.floor(destStat.mtimeMs / 1000) === Math.floor(srcStat.mtimeMs / 1000);
+    if (destStat.size === srcStat.size && sameSecond) continue;
+    replaceWithoutReading(src, dest, srcStat);
+    replaced += 1;
+  }
+  return replaced;
+}
+
 export async function syncArchiveToDrive({
   archiveRoot,
   tocFile,
@@ -112,12 +174,16 @@ export async function syncArchiveToDrive({
     throw new Error(`refusing to sync: source entry count (${entryCount}) is below previous successful run count (${previousCount})`);
   }
 
+  const replaced = replaceOutdatedDriveFiles(resolvedArchiveRoot, path.resolve(target));
+  if (replaced) log(`archive: replaced ${replaced} out-of-date Drive file(s) without reading the old copies`);
+
   const source = `${resolvedArchiveRoot}${path.sep}`;
   const destination = `${path.resolve(target)}${path.sep}`;
+  // No --ignore-times: it made rsync re-open every existing Drive file every
+  // week, and nearly all of them are placeholders (see replaceOutdatedDriveFiles).
   const rsyncArgs = [
     "-a",
     "--whole-file",
-    "--ignore-times",
     "--delete",
   ];
   if (typeof maxDelete === "number" && maxDelete > 0) {
@@ -132,7 +198,7 @@ export async function syncArchiveToDrive({
 
   const run = await execFileP(execImpl, rsync, rsyncArgs);
   if (run.error) throw new Error(`rsync failed: ${(run.stderr || run.error.message).trim().slice(0, 500)}`);
-  fs.copyFileSync(tocFile, path.join(driveFolder, "ARCHIVE-TOC.md"));
+  replaceWithoutReading(tocFile, path.join(driveFolder, "ARCHIVE-TOC.md"));
 
   try {
     fs.mkdirSync(path.dirname(resolvedStateFile), { recursive: true });
@@ -144,7 +210,7 @@ export async function syncArchiveToDrive({
   }
 
   log(`archive: mirrored text to ${target}`);
-  return { target, toc: path.join(driveFolder, "ARCHIVE-TOC.md"), entryCount };
+  return { target, toc: path.join(driveFolder, "ARCHIVE-TOC.md"), entryCount, replaced };
 }
 
-export const _internal = { countArchiveEntries, execFileP };
+export const _internal = { countArchiveEntries, execFileP, replaceWithoutReading };

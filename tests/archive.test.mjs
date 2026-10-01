@@ -184,7 +184,7 @@ test("the weekly refresh consumes at most one public video queue item", async ()
   assert.equal(result.publicVideo.attempted, 1);
 });
 
-test("syncArchiveToDrive passes --whole-file, --ignore-times and --max-delete in rsync argument list", async () => {
+test("syncArchiveToDrive passes --whole-file and --max-delete but NOT --ignore-times in rsync argument list", async () => {
   const root = temp();
   const archiveRoot = path.join(root, "archive");
   const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
@@ -212,9 +212,71 @@ test("syncArchiveToDrive passes --whole-file, --ignore-times and --max-delete in
 
   assert.equal(Array.isArray(capturedArgs), true);
   assert.equal(capturedArgs.includes("--whole-file"), true);
-  assert.equal(capturedArgs.includes("--ignore-times"), true);
+  // --ignore-times made rsync open every existing Drive file, and openrsync
+  // mmap()s them; on a cloud-only placeholder that is EDEADLK.
+  assert.equal(capturedArgs.includes("--ignore-times"), false);
   assert.equal(capturedArgs.includes("--delete"), true);
   assert.equal(capturedArgs.some((arg) => arg.startsWith("--max-delete=")), true);
+});
+
+test("syncArchiveToDrive replaces out-of-date Drive files by temp+rename before rsync, and leaves current ones untouched", async () => {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(driveParent, "Automation", "Docs Scout");
+  const target = path.join(driveFolder, "Text Archive");
+  fs.mkdirSync(path.join(archiveRoot, "docs"), { recursive: true });
+  fs.mkdirSync(path.join(archiveRoot, ".git"), { recursive: true });
+  fs.mkdirSync(path.join(target, "docs"), { recursive: true });
+  const old = new Date("2026-09-06T15:51:00Z");
+  const fresh = new Date("2026-09-27T16:02:00Z");
+
+  // Changed since the last mirror: different size and mtime.
+  fs.writeFileSync(path.join(archiveRoot, "archive-manifest.json"), '{"items":[1,2,3]}\n');
+  fs.utimesSync(path.join(archiveRoot, "archive-manifest.json"), fresh, fresh);
+  fs.writeFileSync(path.join(target, "archive-manifest.json"), '{"items":[1]}\n');
+  fs.utimesSync(path.join(target, "archive-manifest.json"), old, old);
+  const oldInode = fs.statSync(path.join(target, "archive-manifest.json")).ino;
+  // Unchanged: same size and same second.
+  fs.writeFileSync(path.join(archiveRoot, "docs", "same.md"), "same");
+  fs.utimesSync(path.join(archiveRoot, "docs", "same.md"), old, old);
+  fs.writeFileSync(path.join(target, "docs", "same.md"), "SAME"); // same size; content must be left alone
+  fs.utimesSync(path.join(target, "docs", "same.md"), old, old);
+  const sameInode = fs.statSync(path.join(target, "docs", "same.md")).ino;
+  // New file: left for rsync. .git: never touched.
+  fs.writeFileSync(path.join(archiveRoot, "docs", "new.md"), "new");
+  fs.writeFileSync(path.join(archiveRoot, ".git", "HEAD"), "ref");
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+
+  let sawAtRsync = null;
+  const logs = [];
+  const result = await syncArchiveToDrive({
+    archiveRoot,
+    tocFile,
+    driveFolder,
+    driveSubfolder: "Text Archive",
+    cloudStorageRoot: root,
+    stateFile: path.join(root, "drive-sync.json"),
+    execImpl: (cmd, args, opts, cb) => {
+      sawAtRsync = fs.readFileSync(path.join(target, "archive-manifest.json"), "utf8");
+      cb(null, "", "");
+    },
+    log: (m) => logs.push(m),
+  });
+
+  assert.equal(result.replaced, 1);
+  assert.equal(sawAtRsync, '{"items":[1,2,3]}\n', "the changed file is replaced before rsync runs");
+  const replacedStat = fs.statSync(path.join(target, "archive-manifest.json"));
+  assert.notEqual(replacedStat.ino, oldInode, "replaced by rename, not rewritten in place");
+  assert.equal(Math.floor(replacedStat.mtimeMs / 1000), Math.floor(fresh.getTime() / 1000), "source mtime carried so rsync's quick check then skips it");
+  assert.equal(fs.readFileSync(path.join(target, "docs", "same.md"), "utf8"), "SAME");
+  assert.equal(fs.statSync(path.join(target, "docs", "same.md")).ino, sameInode);
+  assert.equal(fs.existsSync(path.join(target, "docs", "new.md")), false, "new files are rsync's job");
+  assert.equal(fs.existsSync(path.join(target, ".git")), false);
+  assert.deepEqual(fs.readdirSync(target).filter((n) => n.endsWith(".tmp")), []);
+  assert.equal(fs.readFileSync(path.join(driveFolder, "ARCHIVE-TOC.md"), "utf8"), "# TOC");
+  assert.ok(logs.some((l) => l.includes("replaced 1 out-of-date Drive file")));
 });
 
 test("syncArchiveToDrive refuses to sync an empty archive or an archive below previous entry count", async () => {

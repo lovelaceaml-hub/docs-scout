@@ -349,6 +349,28 @@ const HELP = `docs-scout weekly writer: three briefs, one ping
   node writer/weekly.mjs --quiet       suppress progress lines
 `;
 
+/**
+ * The one line printed at the end of a run, which launchd appends to
+ * weekly.log. The full archive result carries every pulled page, the whole
+ * manifest (twice) and the TOC markdown: ~900KB a week, ~10MB of log by late
+ * September 2026. Keep only what says how the archive leg went.
+ */
+function compactSummary(summary) {
+  const a = summary.archive;
+  if (!a) return summary;
+  const archive = {
+    ok: a.ok,
+    errors: a.errors,
+    items: a.exported?.items ?? null,
+    tocRows: a.toc?.rows ?? null,
+    drive: a.drive ? { target: a.drive.target, entryCount: a.drive.entryCount, replaced: a.drive.replaced } : null,
+    commit: a.commit ?? null,
+    publicVideo: a.publicVideo ? { id: a.publicVideo.id ?? null, ok: a.publicVideo.ok, error: a.publicVideo.error ?? null } : null,
+    terminalVideos: a.terminalVideos ?? null,
+  };
+  return { ...summary, archive };
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -360,7 +382,7 @@ async function main(argv) {
     if (!args.quiet) process.stderr.write(`${msg}\n`);
   };
   const summary = await runWeekly({ config, dryRun: args.dryRun, collectFirst: args.collectFirst, log: say });
-  process.stdout.write(`${JSON.stringify(summary)}\n`);
+  process.stdout.write(`${JSON.stringify(compactSummary(summary))}\n`);
   return summary.error ? 1 : 0;
 }
 
@@ -375,4 +397,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     });
 }
 
-export const _internal = { longDate, saveCombinedSheet };
+export const _internal = { longDate, saveCombinedSheet, compactSummary };

@@ -103,7 +103,51 @@ export function deterministicFallback(facts) {
   }));
 }
 
+/** Re-number a chunk's results (numbered 1..k in its own prompt) back onto the whole sheet. */
+function offsetResults(results, offset) {
+  return results.map((r) => ({ ...r, lineNo: r.lineNo + offset }));
+}
+
 /**
+ * One chunk: primary model, then the retry model, each with its own timeout.
+ * `threw` is true only when BOTH attempts failed to run at all (timeout, exit,
+ * missing CLI) — the signal that the model itself is unhealthy right now, as
+ * opposed to a reply that merely did not parse.
+ */
+async function triageChunk({ facts, primaryModel, retryModel, timeoutMs, runModel, log, tag }) {
+  const prompt = buildPrompt(facts);
+  let throws = 0;
+  for (const [model, label] of [
+    [primaryModel, "primary"],
+    [retryModel, "retry"],
+  ]) {
+    try {
+      const raw = await runModel(prompt, { model, timeoutMs });
+      const parsed = parseTriageResponse(raw, facts.length);
+      if (parsed.size > 0) {
+        return { ok: true, usedModel: model, results: fillResults(facts, parsed), threw: false };
+      }
+      log(`triage${tag} (${label}, ${model}): response had no parseable lines`);
+    } catch (err) {
+      throws += 1;
+      log(`triage${tag} (${label}, ${model}) failed: ${err.message}`);
+    }
+  }
+  return { ok: false, usedModel: null, results: deterministicFallback(facts), threw: throws === 2 };
+}
+
+/**
+ * Facts are sent in chunks of `config.ai.triage.batchSize` (default 25), each
+ * its own model call with its own timeout, and the results are merged back in
+ * sheet order. One call over the whole sheet stopped fitting in the timeout
+ * once a busy day reached 58-78 facts (Sept 29-30, 2026: haiku and sonnet both
+ * timed out at 120s, the alert path was off both days); a chunk of 25 is a
+ * fraction of that work. A chunk that fails on both models gets the
+ * deterministic fallback for its facts only, so a MAJOR in a healthy chunk can
+ * still alert. If both models fail to RUN (timeout/exit) on a chunk, later
+ * chunks skip the model entirely — that bounds a bad morning to one chunk's
+ * worth of timeouts instead of one per chunk.
+ *
  * @param {object} input
  * @param {object[]} input.facts
  * @param {object} [input.config]   the loaded config.json (reads config.ai.triage)
@@ -117,27 +161,44 @@ export async function triage({ facts, config = {}, runModel = runClaude, log = (
   const cfg = config.ai?.triage || {};
   const primaryModel = cfg.model || "haiku";
   const retryModel = cfg.retryModel || "sonnet";
-  const timeoutMs = cfg.timeoutMs || 120000;
-  const prompt = buildPrompt(facts);
+  const timeoutMs = cfg.timeoutMs || 180000;
+  const batchSize = Math.max(1, Number.parseInt(cfg.batchSize, 10) || 25);
 
-  for (const [model, label] of [
-    [primaryModel, "primary"],
-    [retryModel, "retry"],
-  ]) {
-    try {
-      const raw = await runModel(prompt, { model, timeoutMs });
-      const parsed = parseTriageResponse(raw, facts.length);
-      if (parsed.size > 0) {
-        return { ok: true, usedModel: model, results: fillResults(facts, parsed) };
-      }
-      log(`triage (${label}, ${model}): response had no parseable lines`);
-    } catch (err) {
-      log(`triage (${label}, ${model}) failed: ${err.message}`);
+  const chunks = [];
+  for (let start = 0; start < facts.length; start += batchSize) chunks.push(facts.slice(start, start + batchSize));
+
+  const results = [];
+  const models = new Set();
+  let failedChunks = 0;
+  let modelDown = false;
+  for (const [i, chunk] of chunks.entries()) {
+    const offset = i * batchSize;
+    const tag = chunks.length > 1 ? ` [${i + 1}/${chunks.length}, facts ${offset + 1}-${offset + chunk.length}]` : "";
+    if (modelDown) {
+      failedChunks += 1;
+      results.push(...offsetResults(deterministicFallback(chunk), offset));
+      continue;
+    }
+    const out = await triageChunk({ facts: chunk, primaryModel, retryModel, timeoutMs, runModel, log, tag });
+    results.push(...offsetResults(out.results, offset));
+    if (out.ok) {
+      models.add(out.usedModel);
+    } else {
+      failedChunks += 1;
+      if (out.threw) modelDown = true;
     }
   }
 
-  log("triage: both attempts failed — falling back to deterministic tier-based classification (alert path disabled this run)");
-  return { ok: false, usedModel: null, results: deterministicFallback(facts) };
+  const usedModel = models.size ? [...models].join("+") : null;
+  if (failedChunks === chunks.length) {
+    log("triage: both attempts failed — falling back to deterministic tier-based classification (alert path disabled this run)");
+    return { ok: false, usedModel: null, results };
+  }
+  if (failedChunks > 0) {
+    log(`triage: ${failedChunks} of ${chunks.length} chunk(s) failed — deterministic fallback for those facts only (no MAJOR from them this run)`);
+    return { ok: false, usedModel, results };
+  }
+  return { ok: true, usedModel, results };
 }
 
 export const _internal = { defaultTierFor, fillResults };
