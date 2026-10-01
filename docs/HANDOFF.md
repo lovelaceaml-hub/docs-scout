@@ -1,5 +1,23 @@
 # Docs Scout: Handoff
 
+## September 30, 2026 (daily --dry-run made side-effect free)
+
+### What Changed
+
+1. **`node writer/daily.mjs --dry-run` writes and sends nothing (`writer/daily.mjs`, `collector/main.mjs`)**
+   - Cause: `runDaily` called `collectAll` without the dry-run flag, so the collector saved the seen-ledger, per-source state and churn as usual, while the dry run skipped the fact sheet and its `.json` sidecar. The day's facts were marked seen but saved nowhere, so the real run that day found nothing new and Sunday's briefs never got them.
+   - `collectAll` now takes `dryRun`: it still reads state, ledger and churn, but saves none of them. `runDaily` passes it through. A dry run now skips the seen-state, fact sheet, sidecar, guide inbox, alerts ledger, notification and heartbeat, and prints a `[DRY-RUN] would ...` line for each instead. Triage, the double gate and alert prose still run (real model calls), so the output shows what the real run would decide.
+   - `stateStore` and `ledgerStore` now create their folders on first write instead of when opened, so a dry run on a fresh data folder leaves nothing behind.
+   - Not changed: the collector's own `node collector/main.mjs --dry-run` (and `npm run daily:dry` / `weekly:dry`, which call it) still records what it saw on purpose (see that file's header), so it still uses up that run's facts without saving them for Sunday. `writer/weekly.mjs --dry-run` also consumes the ledger, but it saves its sidecar, so those facts still reach the briefs.
+
+### Verification
+
+- `npm test`: 396 pass, 0 fail (2 new). The two new tests in `tests/daily.test.mjs` run the real `collectAll` over a temp data folder with a stand-in source. One proves a dry run leaves every file under the data folder byte- and mtime-identical (no heartbeat or notify calls) and that the real run afterwards still finds the fact and saves it where Sunday reads it. The other proves a dry run on an empty data folder creates nothing. With the old `collect` call put back, the first test fails.
+
+### Known issue (external, not fixed)
+
+- **Weekly `x-timeline` source fails, keeping the `docs-scout-weekly` heartbeat red.** Both configured Nitter mirrors are unreachable: `https://xcancel.com` answers HTTP 451 and `https://nitter.poast.org` gives no connection (seen Sept 30). With no mirror answering, the source reports a failure, and `runWeekly` sets the heartbeat `ok:false` whenever any source failed. This is outside the repo; nothing was changed. Options when someone picks it up: add a working Nitter mirror to `config.sources["x-timeline"].mirrors`, or disable the source (`"enabled": false`) if X coverage is not worth a red heartbeat.
+
 ## September 30, 2026 (daily triage timeouts, weekly Drive mirror and video leg)
 
 ### What Changed
@@ -25,7 +43,7 @@
 
 ### Not changed, worth knowing
 
-- `node writer/daily.mjs --dry-run` is not side-effect free: `collectAll` records the ledger regardless, and dry-run skips the facts sidecar, so that day's facts are consumed and never reach Sunday's brief.
+- `node writer/daily.mjs --dry-run` is not side-effect free: `collectAll` records the ledger regardless, and dry-run skips the facts sidecar, so that day's facts are consumed and never reach Sunday's brief. (Fixed later the same day; see the entry above.)
 - The weekly heartbeat stays red while `x-timeline` fails: both mirrors were down on Sept 30 (xcancel HTTP 451, nitter.poast.org no connection).
 - The Drive floor refuses any drop in entry count, so a week where more pages are removed upstream than added will block the mirror until `data/state/drive-sync.json` is reset.
 - `runCodex`'s default model `gpt-5.6-sol` is never used (the only caller, `scripts/build-guide.mjs`, passes `gpt-5.6-terra` from config).

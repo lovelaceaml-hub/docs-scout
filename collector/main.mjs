@@ -99,9 +99,22 @@ async function loadSourceModule(sourceId) {
  * @param {string} [input.now]    ISO instant, fixed for the whole run
  * @param {(msg:string)=>void} [input.say]  progress line, one per source
  * @param {string} [input.dataDir]  defaults to <repo>/data
+ * @param {boolean} [input.dryRun]  read state/ledger/churn but never save them, so
+ *   today's facts stay "new" for the real run. writer/daily.mjs --dry-run uses
+ *   this; this file's own --dry-run deliberately does not (see the header).
+ * @param {typeof loadSourceModule} [input.loadSource]  test seam
  * @returns {Promise<{facts:object[], sourceRows:object[], failures:object[], notes:string[], now:string}>}
  */
-export async function collectAll({ config, mode, only = null, now = new Date().toISOString(), say = () => {}, dataDir = DATA } = {}) {
+export async function collectAll({
+  config,
+  mode,
+  only = null,
+  now = new Date().toISOString(),
+  say = () => {},
+  dataDir = DATA,
+  dryRun = false,
+  loadSource = loadSourceModule,
+} = {}) {
   const state = stateStore(path.join(dataDir, "state"));
   const ledger = ledgerStore(path.join(dataDir, "ledger"), config.ledger || {});
   const churn = churnStore(path.join(dataDir, "state", "churn.json"), config.churn || {});
@@ -121,7 +134,7 @@ export async function collectAll({ config, mode, only = null, now = new Date().t
     const started = Date.now();
     let mod;
     try {
-      mod = await loadSourceModule(sid);
+      mod = await loadSource(sid);
     } catch (err) {
       say(`  ${sid}: FAILED to load — ${err.message}`);
       failures.push({ id: sid, kind: "load", message: err.message });
@@ -176,8 +189,12 @@ export async function collectAll({ config, mode, only = null, now = new Date().t
         ledger.record(sid, item.key, now);
       }
 
-      state.write(sid, sourceState);
-      ledger.save(sid, now);
+      // Recording a fact as seen is only safe once it has been saved somewhere
+      // Sunday can read it back. A dry run saves nothing, so it records nothing.
+      if (!dryRun) {
+        state.write(sid, sourceState);
+        ledger.save(sid, now);
+      }
 
       const status = fresh.length > 0 ? "ok" : "unchanged";
       const note = (result?.notes || []).join("; ") || null;
@@ -194,7 +211,7 @@ export async function collectAll({ config, mode, only = null, now = new Date().t
     }
   }
 
-  churn.save(now);
+  if (!dryRun) churn.save(now);
 
   return { facts, sourceRows, failures, notes, now };
 }

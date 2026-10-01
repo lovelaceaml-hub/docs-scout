@@ -68,14 +68,17 @@ noisy run.
 ```bash
 cd ~/Projects/docs-scout
 node writer/daily.mjs                # the real thing: fetch, triage, maybe alert
-node writer/daily.mjs --dry-run      # same pipeline, but never notifies or touches the ledger
+node writer/daily.mjs --dry-run      # same pipeline, but writes and sends nothing
 node writer/daily.mjs --test-alert   # skip the pipeline; one real, clearly labelled test push
 node writer/daily.mjs --quiet        # suppress progress lines
 ```
 
 `--dry-run` still spends real AI calls (triage, and the double-gate if something looks
-MAJOR) so you can see the true decision — it only skips the notification and the alerts
-ledger. `--test-alert` is the opposite: it skips AI and the fetch entirely and only proves
+MAJOR) so you can see the true decision, but it saves and sends nothing: no seen-state, fact
+sheet, guide inbox, alerts ledger, notification or heartbeat. It prints a `[DRY-RUN] would
+...` line for each instead, and the 08:20 run afterwards still sees the same facts as new.
+(This differs from the collector's own `--dry-run` above, which does record what it saw.)
+`--test-alert` is the opposite: it skips AI and the fetch entirely and only proves
 the banner/ntfy wiring itself works, which is also how to check whether the phone is
 actually subscribed to the ntfy topic (see USER-MANUAL.md).
 

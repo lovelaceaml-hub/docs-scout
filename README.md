@@ -86,7 +86,7 @@ specific reasons applies and cite the actual sentence that proves it — or noth
 A pass alerts both a Mac banner and a phone push.
 
 ```bash
-node writer/daily.mjs --dry-run       # see today's real decision, nothing gets sent
+node writer/daily.mjs --dry-run       # see today's real decision, nothing is sent or saved
 node writer/daily.mjs --test-alert    # fire one real, clearly labelled test push
 ```
 

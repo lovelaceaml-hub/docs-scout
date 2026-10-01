@@ -10,8 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 export function stateStore(rootDir) {
-  fs.mkdirSync(rootDir, { recursive: true });
-
+  // The folder is made on first write, not here, so a dry run that only reads
+  // state leaves nothing behind on disk.
   const fileFor = (id) => path.join(rootDir, `${String(id).replace(/[^\w.-]/g, "_")}.json`);
 
   return {
@@ -27,6 +27,7 @@ export function stateStore(rootDir) {
     },
 
     write(id, obj) {
+      fs.mkdirSync(rootDir, { recursive: true });
       const target = fileFor(id);
       const tmp = `${target}.tmp`;
       fs.writeFileSync(tmp, `${JSON.stringify(obj, null, 2)}\n`, "utf8");

@@ -16,8 +16,7 @@ import path from "node:path";
 const DEFAULT_RETENTION_DAYS = 400;
 
 export function ledgerStore(rootDir, { retentionDays = DEFAULT_RETENTION_DAYS } = {}) {
-  fs.mkdirSync(rootDir, { recursive: true });
-
+  // Made on first save, not here — see state.mjs.
   const fileFor = (id) => path.join(rootDir, `${String(id).replace(/[^\w.-]/g, "_")}.json`);
   const loaded = new Map();
 
@@ -61,6 +60,7 @@ export function ledgerStore(rootDir, { retentionDays = DEFAULT_RETENTION_DAYS } 
         const t = Date.parse(when);
         if (Number.isFinite(t) && t < cutoff) delete seen[key];
       }
+      fs.mkdirSync(rootDir, { recursive: true });
       const target = fileFor(sourceId);
       const tmp = `${target}.tmp`;
       fs.writeFileSync(tmp, `${JSON.stringify(seen, null, 2)}\n`, "utf8");

@@ -3,8 +3,9 @@
  * The daily job — the writer half wired onto the collector.
  *
  *   node writer/daily.mjs                 # the real thing: fetch, triage, maybe alert
- *   node writer/daily.mjs --dry-run       # the real pipeline, but notify() and the
- *                                         # alerts ledger are never touched
+ *   node writer/daily.mjs --dry-run       # the real fetch, triage and gate, but
+ *                                         # nothing is written or sent: it only
+ *                                         # prints what it would have done
  *   node writer/daily.mjs --test-alert    # skip the pipeline; fire one real, clearly
  *                                         # labelled test push to prove banner+ntfy work
  *
@@ -17,6 +18,11 @@
  * bogus model, a dead CLI, or an unexpected exception must all show up to
  * Watchman as ok:false rather than as a stack trace Anthony has to notice
  * himself. Nothing in here re-throws past its own try/catch.
+ *
+ * --dry-run writes NOTHING: no seen-state (ledger, per-source state, churn),
+ * no fact sheet or Sunday sidecar, no guide inbox, no alerts ledger, no
+ * notification, no heartbeat. It once marked the day's facts as seen without
+ * saving them, which quietly dropped them from that week's Sunday briefs.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -65,7 +71,7 @@ function writeFactSheetFile({ dataDir, facts, sourceRows, failures, now, config 
  * @param {object} input.config
  * @param {string} [input.now]
  * @param {string} [input.dataDir]
- * @param {boolean} [input.dryRun]   real pipeline, but notify/ledger are skipped and results are logged instead
+ * @param {boolean} [input.dryRun]   real pipeline, but every write and send is skipped and logged instead
  * @param {typeof collectAll} [input.collect]
  * @param {typeof triage} [input.triageFn]
  * @param {typeof doubleGate} [input.gateFn]
@@ -93,14 +99,22 @@ export async function runDaily({
   const ledgerPath = ledgerFile || path.join(dataDir, "state", "alerts.jsonl");
   const summary = { factCount: 0, majorCount: 0, alerted: 0, downgraded: 0, triageOk: true, usedModel: null, error: null };
   const heartbeat = (ok, detail) => {
-    if (dryRun) return;
+    if (dryRun) {
+      log(`[DRY-RUN] would write heartbeat: ok=${ok} — ${detail}`);
+      return;
+    }
     heartbeatFn({ job: JOB, ok, detail, now: new Date() });
   };
 
   try {
-    const { facts, sourceRows, failures } = await collect({ config, mode: "daily", now, say: log, dataDir });
+    const { facts, sourceRows, failures } = await collect({ config, mode: "daily", now, say: log, dataDir, dryRun });
     summary.factCount = facts.length;
-    if (!dryRun) writeFactSheetFile({ dataDir, facts, sourceRows, failures, now, config });
+    if (dryRun) {
+      const sheet = path.join(dataDir, "facts", `${stemFor(now, "daily")}.txt`);
+      log(`[DRY-RUN] would mark ${facts.length} fact(s) as seen and save them to ${sheet} (+ .json sidecar for Sunday)`);
+    } else {
+      writeFactSheetFile({ dataDir, facts, sourceRows, failures, now, config });
+    }
 
     if (facts.length === 0) {
       log("daily: 0 new facts — total silence");
@@ -114,7 +128,12 @@ export async function runDaily({
 
     // Daily is where triage already runs and where most useful facts arrive.
     // The fact's own stable key makes this append idempotent.
-    if (!dryRun) inboxFn({ facts, results, now, dataDir, log });
+    if (dryRun) {
+      const practice = results.filter((r) => r.practice).length;
+      log(`[DRY-RUN] would offer ${practice} PRACTICE fact(s) to the guide inbox`);
+    } else {
+      inboxFn({ facts, results, now, dataDir, log });
+    }
 
     const majors = results.filter((r) => r.tier === "MAJOR").map((r) => ({ ...r, fact: facts[r.lineNo - 1] }));
     summary.majorCount = majors.length;
@@ -214,8 +233,10 @@ function parseArgs(argv) {
 const HELP = `docs-scout daily writer
 
   node writer/daily.mjs                 fetch, triage, maybe alert (the real job)
-  node writer/daily.mjs --dry-run       same pipeline, but notify()/the alerts ledger
-                                         are never touched — prints what would happen
+  node writer/daily.mjs --dry-run       same fetch/triage/gate, but writes and sends
+                                         nothing (no seen-state, fact sheet, inbox,
+                                         alerts ledger, notification or heartbeat) —
+                                         prints what would happen
   node writer/daily.mjs --test-alert    skip the pipeline; fire one real, clearly
                                          labelled test push (banner + ntfy) to prove
                                          the notify wiring works

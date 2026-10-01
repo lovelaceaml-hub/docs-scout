@@ -388,4 +388,5 @@ quiet on a weekday, that is the correct outcome, not a broken job.
   `cd /Users/anthony/Projects/docs-scout && node archive/videos.mjs --retry ITEM_ID`.
 - *"I want to see today's full run without waiting for 08:20"* — `node writer/daily.mjs
   --dry-run` runs the real thing (fetch, triage, the double-gate) but never sends a real
-  notification, so it's safe to run any time.
+  notification and saves nothing, so it's safe to run any time; the 08:20 run still sees
+  the same facts.

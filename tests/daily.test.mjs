@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runDaily } from "../writer/daily.mjs";
+import { collectAll } from "../collector/main.mjs";
+import { readRunsSince, mergeRuns } from "../collector/lib/factsArchive.mjs";
 
 function tmpDataDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "docs-scout-daily-test-"));
@@ -262,4 +264,127 @@ test("a useful daily fact is handed to the guide inbox after triage", async () =
   assert.equal(calls.length, 1);
   assert.equal(calls[0].facts[0].key, "fixture-1");
   assert.equal(calls[0].results[0].practice, true);
+});
+
+// --- --dry-run against the REAL collector ----------------------------------
+//
+// The test above stubs collect(), which is exactly how a dry run once slipped
+// through marking the day's facts as seen in the ledger without saving them,
+// so they never reached Sunday. These run the real collectAll over a temp data
+// dir, with only the source module and the AI/notify edges stood in.
+
+/** A stand-in source that mutates its state and churn the way real adapters do. */
+function stubSource(items) {
+  return {
+    id: "stub-source",
+    area: "claude-code",
+    brief: "ai-tools",
+    tier: "official",
+    async collect(ctx) {
+      ctx.state.lastPolled = ctx.now;
+      ctx.churn.observe("https://example.com/changelog", true);
+      return { items, seenCount: items.length };
+    },
+  };
+}
+
+const stubConfig = { sources: { "stub-source": { modes: ["daily"] } } };
+const seenItem = { key: "seen-1", title: "Already reported yesterday", url: "https://example.com/1", text: "old" };
+const newItem = { key: "new-1", title: "New today", url: "https://example.com/2", text: "new" };
+
+/** Every file and folder under dir with its bytes and mtime, so any write at all shows up. */
+function snapshot(dir) {
+  const out = {};
+  const walk = (d) => {
+    for (const name of fs.readdirSync(d).sort()) {
+      const full = path.join(d, name);
+      const rel = path.relative(dir, full);
+      const st = fs.statSync(full);
+      if (st.isDirectory()) {
+        out[`${rel}/`] = st.mtimeMs;
+        walk(full);
+      } else {
+        out[rel] = { mtimeMs: st.mtimeMs, body: fs.readFileSync(full, "utf8") };
+      }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+test("collectAll with dryRun on an empty data dir creates nothing at all", async () => {
+  const dataDir = tmpDataDir();
+  const { facts } = await collectAll({
+    config: stubConfig,
+    mode: "daily",
+    dataDir,
+    dryRun: true,
+    loadSource: async () => stubSource([newItem]),
+  });
+  assert.equal(facts.length, 1);
+  assert.deepEqual(fs.readdirSync(dataDir), [], "no state/, ledger/ or churn.json may appear");
+});
+
+test("--dry-run leaves seen-state and every other file untouched, and the real run still delivers the fact to Sunday", async () => {
+  const dataDir = tmpDataDir();
+  // Yesterday's real collection: seenItem is in the ledger; state and churn files exist.
+  await collectAll({
+    config: stubConfig,
+    mode: "daily",
+    now: "2026-09-29T08:20:00.000Z",
+    dataDir,
+    loadSource: async () => stubSource([seenItem]),
+  });
+  const before = snapshot(dataDir);
+  assert.ok(before["ledger/stub-source.json"], "the seed run wrote a ledger");
+  assert.ok(before["state/stub-source.json"], "the seed run wrote source state");
+  assert.ok(before["state/churn.json"], "the seed run wrote churn");
+
+  const collect = (opts) => collectAll({ ...opts, loadSource: async () => stubSource([seenItem, newItem]) });
+  const triageFn = async () => ({ ok: true, usedModel: "haiku", results: [{ lineNo: 1, tier: "MAJOR", practice: true, reason: "fixture" }] });
+  const heartbeatFn = stubHeartbeats();
+  const lines = [];
+
+  const dry = await runDaily({
+    config: stubConfig,
+    now: "2026-09-30T08:20:00.000Z",
+    dataDir,
+    dryRun: true,
+    collect,
+    triageFn,
+    gateFn: majorGate,
+    proseFn: stubProse,
+    notifyFn: async () => {
+      throw new Error("dry-run must never notify for real");
+    },
+    heartbeatFn,
+    log: (msg) => lines.push(msg),
+  });
+
+  assert.equal(dry.error, null);
+  assert.equal(dry.factCount, 1, "the dry run sees today's new fact");
+  assert.equal(dry.alerted, 1, "and would alert on it");
+  assert.equal(heartbeatFn.calls.length, 0, "no heartbeat");
+  assert.deepEqual(snapshot(dataDir), before, "no file under data/ was created, changed or rewritten");
+  const out = lines.join("\n");
+  assert.match(out, /\[DRY-RUN\] would mark 1 fact\(s\) as seen/);
+  assert.match(out, /\[DRY-RUN\] would offer 1 PRACTICE fact/);
+  assert.match(out, /\[DRY-RUN\] would alert/);
+  assert.match(out, /\[DRY-RUN\] would write heartbeat: ok=true/);
+
+  // The real run that follows still finds the fact new, and saves it where Sunday reads.
+  const real = await runDaily({
+    config: stubConfig,
+    now: "2026-09-30T09:20:00.000Z",
+    dataDir,
+    collect,
+    triageFn,
+    gateFn: majorGate,
+    proseFn: stubProse,
+    notifyFn: async () => ({ banner: true, ntfy: true }),
+    heartbeatFn,
+  });
+  assert.equal(real.factCount, 1, "the dry run did not consume today's fact");
+  const sunday = mergeRuns(readRunsSince({ dataDir, since: "2026-09-28T00:00:00.000Z" }));
+  assert.deepEqual(sunday.map((f) => f.key), ["new-1"]);
 });
