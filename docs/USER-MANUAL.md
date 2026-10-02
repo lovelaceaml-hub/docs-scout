@@ -92,8 +92,9 @@ cd ~/Projects/docs-scout && node writer/daily.mjs --test-alert
 ```
 
 This sends one push clearly labelled `[TEST]` — it doesn't touch any real data. If you don't
-see it on your phone within a few seconds but the Mac banner appeared, the ntfy topic in The
-Room's config is fine and the phone-side subscription is what's missing.
+see it on your phone within a few seconds but the Mac banner appeared, check two things: the
+command's `ntfy:` line (if it says FAILED, the topic file `config/notify.json` is missing or
+broken, and the line above it says which), then the phone-side subscription.
 
 ### Running the collector by hand
 

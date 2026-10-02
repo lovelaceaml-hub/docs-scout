@@ -4,6 +4,11 @@ data/
 
 # Deliverables that ARE committed live in guides/ and digests/ — not here.
 
+# The real ntfy phone-push topic (chmod 600). Never commit it: anyone who has the
+# topic can push to Anthony's phone. The committed template is
+# config/notify.example.json.
+config/notify.json
+
 node_modules/
 .DS_Store
 .env

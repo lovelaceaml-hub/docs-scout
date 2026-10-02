@@ -1,5 +1,26 @@
 # Docs Scout: Handoff
 
+## October 1, 2026 (own phone-alert config, no longer reads The Room)
+
+### What Changed
+
+1. **Phone push topic now lives in Docs Scout (`notify.mjs`, `config/notify.example.json`, `.gitignore`)**
+   - Cause: the 2026-10-01 git cleanup audit found `notify.mjs` read the ntfy topic at runtime from `~/Projects/the-room/config/config.json`. The Room has been mothballed since 2026-08-16 and may be archived (moved to `~/Projects/Archive/the-room`), which would have silently turned off phone alerts for both loaded LaunchAgents (`com.anthony.docs-scout-daily`, `com.anthony.docs-scout-weekly`), leaving only the Mac banner.
+   - Docs Scout now reads its own `config/notify.json` (same `{ "ntfy": { enabled, server, topic } }` shape as Watchman's `config/notify.json`). It is gitignored and `chmod 600`; `config/notify.example.json` is the committed template with a placeholder topic. The live checkout's copy was made from The Room's file on 2026-10-01 (same topic as Watchman's), and the topic was never printed.
+   - No fallback to The Room or any other project, same choice Watchman made. A missing, unreadable, malformed or topic-less file still degrades to banner only, but now writes one `docs-scout: phone push skipped: ...` line to stderr (the job log) naming the file and how to fix it. The JSON parser's message is never passed on, because newer Node quotes part of the file in it. `"enabled": false` stays silent as a deliberate off switch.
+   - The option is renamed `roomConfigPath` to `notifyConfigPath`. `--test-alert`, `config/config.json`'s comment, SETUP-GUIDE and USER-MANUAL now point at `config/notify.json`.
+   - The only remaining mentions of the-room in code are two comments (`writer/ai.mjs`, `writer/lib/cliPaths.mjs`) that cite it as history; nothing reads its files. Archiving The Room no longer affects Docs Scout. Whether to archive it is Anthony's decision.
+
+### Verification
+
+- `npm test`: 400 pass, 0 fail (4 new in `tests/notify.test.mjs`: clear missing-file warning; warning never contains the topic even for broken JSON around it; banner-only with no curl call when the file is missing; default path is this repo's `config/notify.json`, it is in `.gitignore`, and the template holds only the placeholder). No warning text leaks into the test run's output.
+- Against the real `config/notify.json`, with a stand-in for curl (nothing sent): enabled, topic present, no warnings, and the push URL is identical to the one built from The Room's config before the change.
+- `git check-ignore` confirms `config/notify.json` is ignored; it never appeared in `git status`.
+
+### Not done
+
+- This repo has no top-level `AGENTS.md` (the per-repo contract the project-lifecycle skill expects) or `CLAUDE.md`. Recorded here as a gap; not created in this change.
+
 ## September 30, 2026 (daily --dry-run made side-effect free)
 
 ### What Changed

@@ -8,18 +8,33 @@
  * had been reporting successful delivery to a phone that was never
  * subscribed — the banner is the one leg that can be verified from here.
  *
- * The ntfy topic is read from The Room's config AT RUNTIME and is never
- * stored in this repo (config/config.json says so explicitly). Missing or
- * disabled ntfy config degrades to "banner only" rather than failing the run.
+ * The ntfy topic is read AT RUNTIME from this repo's own config/notify.json,
+ * which is gitignored and chmod 600 (the template is config/notify.example.json).
+ * Same arrangement as Watchman's config/notify.json. It used to be read from
+ * The Room's config; that project is mothballed, so there is deliberately no
+ * fallback to it or to any other project's file. A missing, unreadable or
+ * malformed file degrades to "banner only" rather than failing the run, and
+ * says why on stderr (the job log). Those messages never include the topic.
  */
 import { execFile as execFileCb } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const HOME = os.homedir();
-const DEFAULT_ROOM_CONFIG = path.join(HOME, "Projects", "the-room", "config", "config.json");
+const DEFAULT_NOTIFY_CONFIG = fileURLToPath(new URL("./config/notify.json", import.meta.url));
 const DEFAULT_HEARTBEATS_FILE = path.join(HOME, "Automation", "heartbeats.jsonl");
+const SETUP_HINT =
+  "Copy config/notify.example.json to config/notify.json, put the ntfy topic in it, and chmod 600 it";
+
+function stderrWarn(message) {
+  try {
+    process.stderr.write(`${message}\n`);
+  } catch {
+    // A closed stderr must never take a notification down with it.
+  }
+}
 
 function execFileP(execImpl, cmd, args) {
   return new Promise((resolve) => {
@@ -33,14 +48,35 @@ function execFileP(execImpl, cmd, args) {
   });
 }
 
-/** The Room's `ntfy` block, or `{}` if the file is missing, unreadable, or has none. */
-export function readNtfyConfig(roomConfigPath = DEFAULT_ROOM_CONFIG) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(roomConfigPath, "utf8"));
-    return (parsed && typeof parsed === "object" && parsed.ntfy && typeof parsed.ntfy === "object") ? parsed.ntfy : {};
-  } catch {
+/**
+ * The `ntfy` block of config/notify.json, or `{}` (with one warning saying why)
+ * if the file is missing, unreadable, not JSON, or has no `ntfy` object.
+ * The JSON parser's own message is never passed on: newer Node versions quote
+ * part of the file in it, which could put the topic in the log.
+ */
+export function readNtfyConfig(notifyConfigPath = DEFAULT_NOTIFY_CONFIG, { warn = stderrWarn } = {}) {
+  const skipped = (why) => {
+    warn(`docs-scout: phone push skipped: ${why}. The Mac banner still fires.`);
     return {};
+  };
+  let raw;
+  try {
+    raw = fs.readFileSync(notifyConfigPath, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return skipped(`${notifyConfigPath} is missing. ${SETUP_HINT}`);
+    return skipped(`could not read ${notifyConfigPath} (${error?.code || "read error"})`);
   }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return skipped(`${notifyConfigPath} is not valid JSON`);
+  }
+  const isObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  if (!isObject(parsed) || !isObject(parsed.ntfy)) {
+    return skipped(`${notifyConfigPath} has no "ntfy" object. ${SETUP_HINT}`);
+  }
+  return parsed.ntfy;
 }
 
 /** A banner on the Mac. Best effort — never lets a broken `osascript` take the run down. */
@@ -51,9 +87,14 @@ export async function desktopBanner(title, body, { execImpl = execFileCb } = {})
 }
 
 /** The phone push, via curl (this Mac's python has no CA bundle wired up; curl uses the system trust store and always works here). */
-export async function ntfyPush(title, body, { priority = "default", tags = "eyes", roomConfigPath = DEFAULT_ROOM_CONFIG, execImpl = execFileCb } = {}) {
-  const ntfy = readNtfyConfig(roomConfigPath);
-  if (!ntfy.enabled || !ntfy.topic) return false;
+export async function ntfyPush(title, body, { priority = "default", tags = "eyes", notifyConfigPath = DEFAULT_NOTIFY_CONFIG, execImpl = execFileCb, warn = stderrWarn } = {}) {
+  const ntfy = readNtfyConfig(notifyConfigPath, { warn });
+  // "enabled": false is a deliberate off switch, so it stays quiet.
+  if (!ntfy.enabled) return false;
+  if (!ntfy.topic) {
+    warn(`docs-scout: phone push skipped: ${notifyConfigPath} has ntfy enabled but no topic. The Mac banner still fires.`);
+    return false;
+  }
   const url = `${String(ntfy.server || "https://ntfy.sh").replace(/\/+$/, "")}/${ntfy.topic}`;
   const args = [
     "-s",
@@ -85,10 +126,10 @@ export async function ntfyPush(title, body, { priority = "default", tags = "eyes
  * each resolves a boolean — so a caller always gets back which leg actually
  * worked rather than a promise that could reject partway through.
  */
-export async function notify({ title, body, priority = "default", tags = "eyes", roomConfigPath, execImpl } = {}) {
+export async function notify({ title, body, priority = "default", tags = "eyes", notifyConfigPath, execImpl, warn } = {}) {
   const safeTitle = String(title || "").replace(/[\r\n]+/g, " ").slice(0, 200);
   const banner = await desktopBanner(safeTitle, body, { execImpl });
-  const ntfy = await ntfyPush(safeTitle, body, { priority, tags, roomConfigPath, execImpl });
+  const ntfy = await ntfyPush(safeTitle, body, { priority, tags, notifyConfigPath, execImpl, warn });
   return { banner, ntfy };
 }
 
@@ -110,4 +151,4 @@ export function appendHeartbeat({ job, ok, detail, file = DEFAULT_HEARTBEATS_FIL
   }
 }
 
-export const _internal = { heartbeatTs, DEFAULT_ROOM_CONFIG, DEFAULT_HEARTBEATS_FILE };
+export const _internal = { heartbeatTs, DEFAULT_NOTIFY_CONFIG, DEFAULT_HEARTBEATS_FILE };

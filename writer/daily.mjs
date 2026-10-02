@@ -214,7 +214,7 @@ async function testAlert() {
   const result = await notify({ title, body, priority: "default", tags: "test_tube" });
   process.stdout.write(`banner: ${result.banner ? "sent" : "FAILED"}\n`);
   process.stdout.write(
-    `ntfy:   ${result.ntfy ? "sent" : "FAILED (check the-room's ntfy config, or the phone just isn't subscribed yet)"}\n`,
+    `ntfy:   ${result.ntfy ? "sent" : "FAILED (see any \"phone push skipped\" line above, and check config/notify.json)"}\n`,
   );
   return result.banner || result.ntfy ? 0 : 1;
 }

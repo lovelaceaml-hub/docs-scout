@@ -27,6 +27,19 @@ deliberate: this job runs unattended for years, and a dependency tree is a thing
 Everything uses Node's own `fetch`, and the fact sheet, feed parsing and HTML handling are
 written in this repo.
 
+Phone alerts need **`config/notify.json`**, the one file that holds the private ntfy topic.
+It is gitignored and owner-only, so a fresh clone does not have it:
+
+```bash
+cp config/notify.example.json config/notify.json
+chmod 600 config/notify.json
+```
+
+Then replace the placeholder topic with the real one (Watchman's `config/notify.json` uses
+the same topic). Without the file, every alert still shows the Mac banner, and the job log
+gets a `docs-scout: phone push skipped: ...` line saying which file is missing. Docs Scout
+used to read The Room's config for this; it no longer does.
+
 ## Running it by hand
 
 ```bash

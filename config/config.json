@@ -1,5 +1,5 @@
 {
-  "_comment": "Docs Scout configuration. NO SECRETS EVER. The ntfy topic is read at runtime from the-room's config; it is never stored here. Sources are added one section at a time — an adapter file with no entry here simply does not run.",
+  "_comment": "Docs Scout configuration. NO SECRETS EVER. The ntfy topic is read at runtime from config/notify.json (gitignored, chmod 600; template config/notify.example.json); it is never stored here. Sources are added one section at a time: an adapter file with no entry here simply does not run.",
 
   "http": {
     "userAgent": "docs-scout/1.0",
