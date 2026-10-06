@@ -12,7 +12,8 @@
  * that leaked into a spawned `claude`/`codex`/`agy`, the CLI would try to
  * authenticate the wrong way and fail (the-room hit this for real; see
  * orchestrator/lib/child.js). Starting empty and copying in only
- * HOME/USER/LOGNAME/TMPDIR is the fix, not a preference.
+ * HOME/USER/LOGNAME/TMPDIR (plus CLAUDE_CODE_OAUTH_TOKEN, the one credential
+ * a cloud runner needs) is the fix, not a preference.
  *
  * Claude is run with the isolation flags personal-plaud's ai.py had to add
  * after a global CLAUDE.md + skill answered a task as Anthony's assistant
@@ -50,16 +51,22 @@ function requireCli(name) {
   return bin;
 }
 
-function buildChildEnv(extra = {}) {
+// Copied through when set. CLAUDE_CODE_OAUTH_TOKEN is how `claude -p` signs in
+// on a machine with no Keychain login (GitHub Actions): the token from
+// `claude setup-token`, which runs on Anthony's subscription. It is the ONLY
+// credential that passes; ANTHROPIC_API_KEY and friends stay out on purpose.
+const PASSTHROUGH = ["HOME", "USER", "LOGNAME", "TMPDIR", "CLAUDE_CODE_OAUTH_TOKEN"];
+
+function buildChildEnv(extra = {}, source = process.env) {
   const env = {};
-  for (const key of ["HOME", "USER", "LOGNAME", "TMPDIR"]) {
-    const v = process.env[key];
+  for (const key of PASSTHROUGH) {
+    const v = source[key];
     if (v != null && v !== "") env[key] = v;
   }
   env.HOME = env.HOME || os.homedir();
-  env.LANG = process.env.LANG || "en_US.UTF-8";
+  env.LANG = source.LANG || "en_US.UTF-8";
   env.TERM = "dumb";
-  env.SHELL = "/bin/zsh";
+  env.SHELL = fs.existsSync("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
   env.PATH = binDirs().join(":");
   for (const [k, v] of Object.entries(extra)) {
     if (v != null) env[k] = String(v);
@@ -290,6 +297,7 @@ const CLAUDE_ISOLATION = [
 
 /** Headless Claude. `claude -p` reads the prompt from stdin in print mode. */
 export async function runClaude(prompt, { model = "sonnet", timeoutMs = 120000 } = {}) {
+  requireProvider("claude");
   validateModel("claude", model);
   const bin = requireCli("claude");
   const args = ["-p", "--model", model, ...CLAUDE_ISOLATION];
@@ -308,7 +316,22 @@ export async function runClaude(prompt, { model = "sonnet", timeoutMs = 120000 }
  * caller in this section uses that yet; it exists here for the guide/course
  * work in later sections, and the flag ordering matches the plan exactly.
  */
+/**
+ * DOCS_SCOUT_PROVIDERS (comma list, e.g. "claude") limits which CLIs may run.
+ * GitHub Actions sets it to "claude": Codex and Antigravity are Mac-only, so a
+ * fallback to them fails at once with a clear reason instead of a missing-CLI hunt.
+ */
+export function providerAllowed(name, env = process.env) {
+  const list = String(env.DOCS_SCOUT_PROVIDERS || "").split(",").map((p) => p.trim()).filter(Boolean);
+  return list.length === 0 || list.includes(name);
+}
+
+function requireProvider(name) {
+  if (!providerAllowed(name)) throw new AiError(name, `${name} is not enabled here (DOCS_SCOUT_PROVIDERS=${process.env.DOCS_SCOUT_PROVIDERS})`);
+}
+
 export async function runCodex(prompt, { model = "gpt-5.6-sol", timeoutMs = 120000, outputSchemaFile = null } = {}) {
+  requireProvider("codex");
   validateModel("codex", model);
   const bin = requireCli("codex");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-scout-codex-"));
@@ -351,6 +374,7 @@ const AGY_ARGV_LIMIT = 700_000;
 
 /** Headless Antigravity (`agy -p`). --sandbox is deliberate: agy is agentic and can reach for tools. */
 export async function runAntigravity(prompt, { model = null, timeoutMs = 120000 } = {}) {
+  requireProvider("antigravity");
   const bin = requireCli("agy");
   const resolved = await resolveAntigravityModel(model);
   if (prompt.length > AGY_ARGV_LIMIT) {

@@ -13,10 +13,12 @@
  *     seconds with a readable message instead of hanging until launchd gives up.
  *   - nothing here throws. A failed push means the files are still on disk and
  *     still in Drive; the run reports it and carries on.
+ *   - a push rejected because the remote moved is rebased once and retried;
+ *     a conflict aborts the rebase and is reported, never forced.
  */
 import { execFile as execFileCb } from "node:child_process";
 
-const GIT = "/usr/bin/git";
+const GIT = process.env.DOCS_SCOUT_GIT || "/usr/bin/git";
 
 function execFileP(execImpl, cmd, args, opts) {
   return new Promise((resolve) => {
@@ -81,7 +83,21 @@ export async function commitAndPush({
 
   if (!push) return result;
 
-  const pushed = await execFileP(execImpl, git, ["push"], opts);
+  let pushed = await execFileP(execImpl, git, ["push"], opts);
+  if (pushed.error && /rejected|fetch first|non-fast-forward/i.test(pushed.stderr)) {
+    // Someone else pushed first (during the cloud parallel week the Mac and
+    // GitHub Actions both push to main, to different folders). Rebase onto
+    // theirs once and try again; a conflict is aborted, never forced.
+    log("commit: push was rejected: rebasing onto the remote once and retrying");
+    const pulled = await execFileP(execImpl, git, ["pull", "--rebase", "--autostash"], opts);
+    if (pulled.error) {
+      await execFileP(execImpl, git, ["rebase", "--abort"], opts);
+      result.error = `git pull --rebase failed: ${String(pulled.stderr || pulled.error.message).trim().slice(0, 300)}`;
+      log(`commit: ${result.error} (rebase aborted; the briefs are committed locally and still on disk)`);
+      return result;
+    }
+    pushed = await execFileP(execImpl, git, ["push"], opts);
+  }
   if (pushed.error) {
     result.error = `git push failed: ${String(pushed.stderr || pushed.error.message).trim().slice(0, 300)}`;
     log(`commit: ${result.error} — the briefs are committed locally and still on disk`);

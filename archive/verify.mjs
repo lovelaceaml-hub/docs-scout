@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { MANIFEST_FILE } from "./export-text.mjs";
 import { renderToc } from "./toc.mjs";
 import { driveRootRelative } from "./media.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -85,7 +86,7 @@ export function verifyArchive({ archiveRoot, tocFile, repositoryWeb, driveFolder
 }
 
 async function main() {
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const result = verifyArchive({
     archiveRoot: config.archive.repository,
     tocFile: path.join(ROOT, "ARCHIVE-TOC.md"),

@@ -42,7 +42,10 @@ function nvmBinDirs() {
 
 // Probe order: user-local first (claude/codex/agy live here), then the usual
 // system locations, then nvm (for node itself, if ever needed).
-const SEARCH_DIRS = [path.join(HOME, ".local", "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", ...nvmBinDirs()];
+// DOCS_SCOUT_EXTRA_BIN (colon list) goes first: GitHub Actions installs the
+// claude CLI under the runner's npm prefix, which is none of the usual places.
+const EXTRA_DIRS = String(process.env.DOCS_SCOUT_EXTRA_BIN || "").split(":").filter(Boolean);
+const SEARCH_DIRS = [...EXTRA_DIRS, path.join(HOME, ".local", "bin"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", ...nvmBinDirs()];
 
 function isExecutable(p) {
   try {

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSafeMediaPath, driveRelative, ensureSafeMediaDirectory, refreshArchiveIndexes, slug, upsertArtifact, validateMediaRoot } from "./media.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SWIFT = "/usr/bin/swift";
@@ -116,7 +117,7 @@ async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) { process.stdout.write(HELP); return 0; }
   if (!args.image || !args.product || !args.title) throw new Error("--image, --product and --title are required");
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const result = await ocrImage({ config, imageFile: path.resolve(args.image), product: args.product, title: args.title, sourceUrl: args.source_url || "", log: (m) => process.stderr.write(`${m}\n`) });
   process.stdout.write(`${JSON.stringify({ file: result.file, drive: result.driveTextFile, lines: result.lines.length })}\n`);
   return 0;

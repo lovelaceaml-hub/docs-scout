@@ -18,6 +18,7 @@ sys.path.insert(0, companion)
 from paths import ensure_ffmpeg_on_path
 ensure_ffmpeg_on_path()
 import mlx_whisper
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 r = mlx_whisper.transcribe(audio, path_or_hf_repo=model,
                            condition_on_previous_text=False, verbose=None)
 segments = [{"start": s["start"], "end": s["end"], "text": s["text"].strip()}
@@ -247,7 +248,7 @@ async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) { process.stdout.write(HELP); return 0; }
   if (!args.media || !args.product || !args.title) throw new Error("--media, --product and --title are required");
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const result = await transcribeMedia({ config, product: args.product, title: args.title, sourceUrl: args.source_url || "", mediaFile: path.resolve(args.media), log: (m) => process.stderr.write(`${m}\n`) });
   markQueueComplete({ sourceUrl: args.source_url || "", mediaFile: path.resolve(args.media), transcriptFile: result.file, readability: result.readability });
   process.stdout.write(`${JSON.stringify({ file: result.file, drive: result.driveTextFile, segments: result.segments, readability: result.readability })}\n`);

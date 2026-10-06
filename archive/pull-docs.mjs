@@ -45,12 +45,13 @@ import { normalise, looksMissing } from "../collector/lib/mdpage.mjs";
 import { pullAcademy } from "./pull-academy.mjs";
 import { htmlToText } from "../collector/lib/scrape.mjs";
 import { parseFeed } from "../collector/lib/feeds.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
 
 export function loadConfig(root = ROOT) {
-  return JSON.parse(fs.readFileSync(path.join(root, "config", "config.json"), "utf8"));
+  return loadProjectConfig({ root });
 }
 
 /**

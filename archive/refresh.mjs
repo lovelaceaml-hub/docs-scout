@@ -10,6 +10,7 @@ import { syncArchiveToDrive } from "./sync-drive.mjs";
 import { driveRootRelative, migrateArchiveManifestDrivePaths } from "./media.mjs";
 import { consumePublicQueue, importWatchFolder, isTerminalStatus, refreshQueue } from "./videos.mjs";
 import { commitAndPush } from "../writer/lib/gitCommit.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -32,6 +33,8 @@ export async function refreshTextArchive({
   log = () => {},
 } = {}) {
   const archiveCfg = config.archive || {};
+  // The cloud profile sets archive.syncDrive to false: GitHub is the archive copy there.
+  if (archiveCfg.syncDrive === false) syncDrive = false;
   const selected = new Set(archiveCfg.products || []);
   const corpora = (archiveCfg.corpora || []).filter((corpus) => selected.has(corpus.id));
   if (!archiveCfg.repository || !archiveCfg.repositoryWeb || corpora.length === 0) {
@@ -135,7 +138,7 @@ export async function refreshTextArchive({
 }
 
 async function main(argv) {
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const pull = !argv.includes("--no-pull");
   const syncDrive = !argv.includes("--skip-drive");
   const push = !argv.includes("--no-push");
