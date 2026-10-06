@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSafeMediaPath, ensureSafeMediaDirectory, refreshArchiveIndexes, slug, validateMediaRoot } from "./media.mjs";
 import { assessTranscriptText, registerTranscript, transcriptMetadata, transcribeMedia } from "./transcribe.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MEDIA_EXTENSIONS = new Set([".mp4", ".mkv", ".webm", ".mov", ".m4a", ".mp3", ".wav"]);
@@ -417,7 +418,7 @@ const HELP = `Docs Scout video queue\n\n  node archive/videos.mjs --refresh-queu
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) { process.stdout.write(HELP); return 0; }
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const refreshed = refreshQueue({ config });
   if (args.retry) {
     const item = retryQueueItem({ config, id: args.retry });

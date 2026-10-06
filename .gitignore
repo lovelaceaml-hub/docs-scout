@@ -36,3 +36,7 @@ coverage/
 .nyc_output/
 dist/
 build/
+
+# GitHub Actions scratch: the run heartbeat file and the archive checkout.
+.ci/
+.archive/

@@ -47,12 +47,13 @@ import {
   renderGuide,
   buildMap,
 } from "../writer/lib/guideStructure.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
 
 function loadConfig(root = ROOT) {
-  return JSON.parse(fs.readFileSync(path.join(root, "config", "config.json"), "utf8"));
+  return loadProjectConfig({ root });
 }
 
 /** Today, where Anthony is, as YYYY-MM-DD. */

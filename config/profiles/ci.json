@@ -1,0 +1,16 @@
+{
+  "_comment": "Merged over config.json when DOCS_SCOUT_PROFILE=ci (GitHub Actions). Turns off the Mac-only legs: no Google Drive mirror or Word copies (GitHub is the archive copy), no media/transcription leg (that stays a weekly Mac job), and the text archive is the docs-scout-archive checkout the workflow puts at DOCS_SCOUT_ARCHIVE_DIR. Fact sheets are kept 30 days because they live on the scout-state branch.",
+  "factsheet": {
+    "keepDays": 30
+  },
+  "archive": {
+    "repository": "${DOCS_SCOUT_ARCHIVE_DIR}",
+    "syncDrive": false,
+    "media": {
+      "enabled": false
+    }
+  },
+  "output": {
+    "driveCopies": false
+  }
+}

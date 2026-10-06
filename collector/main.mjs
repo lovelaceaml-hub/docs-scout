@@ -28,6 +28,7 @@ import { churnStore } from "./lib/churn.mjs";
 import { renderFactSheet, renderFactSheetHtml } from "./lib/factsheet.mjs";
 import { saveFactsSidecar } from "./lib/factsArchive.mjs";
 import { execFile } from "node:child_process";
+import { loadConfig as loadProjectConfig } from "./lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -66,8 +67,7 @@ const HELP = `docs-scout collector
 `;
 
 function loadConfig() {
-  const file = path.join(ROOT, "config", "config.json");
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+  return loadProjectConfig({ root: ROOT });
 }
 
 async function loadSourceModule(sourceId) {

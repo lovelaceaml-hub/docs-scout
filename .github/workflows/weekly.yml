@@ -1,0 +1,104 @@
+name: Weekly briefs (cloud)
+
+# The Mac job runs Sundays at 08:40 Pacific. 15:40 UTC is 08:40 PDT and 07:40 PST.
+# The media leg (yt-dlp, mlx-whisper, Apple Vision OCR) stays a weekly Mac job.
+on:
+  schedule:
+    - cron: "40 15 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "shadow (briefs to ci/digests, no pings, no guide or archive writes) or live"
+        type: choice
+        options: [shadow, live]
+        default: shadow
+
+concurrency:
+  group: docs-scout-state
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  DOCS_SCOUT_PROFILE: ci
+  DOCS_SCOUT_MODE: ${{ inputs.mode || vars.SCOUT_MODE || 'shadow' }}
+  DOCS_SCOUT_PROVIDERS: claude
+  DOCS_SCOUT_HEARTBEATS_FILE: ${{ github.workspace }}/.ci/heartbeats.jsonl
+  OPS_BEAT_URL: ${{ secrets.OPS_BEAT_URL }}
+  OPS_TOKEN_CLOUD: ${{ secrets.OPS_TOKEN_CLOUD }}
+  OPS_NOTIFY_URL: ${{ secrets.OPS_NOTIFY_URL }}
+  HAS_ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_PUSH_TOKEN != '' }}
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Git identity and push settings
+        run: |
+          git config --global user.name "docs-scout bot"
+          git config --global user.email "docs-scout-bot@users.noreply.github.com"
+          git config --global push.default current
+          git config --global pull.rebase true
+
+      - name: Beat (start)
+        run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          node scripts/ops-beat.mjs --job docs-scout-weekly --status start
+
+      - name: Restore run state (scout-state branch -> data/)
+        run: bash scripts/ci/state.sh restore
+
+      - name: Restore the docs corpus cache
+        uses: actions/cache@v4
+        with:
+          path: data/corpus
+          key: docs-scout-corpus-${{ github.run_id }}
+          restore-keys: docs-scout-corpus-
+
+      - name: Check out docs-scout-archive (live only, needs ARCHIVE_PUSH_TOKEN)
+        if: env.DOCS_SCOUT_MODE == 'live' && env.HAS_ARCHIVE_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: lovelaceaml-hub/docs-scout-archive
+          token: ${{ secrets.ARCHIVE_PUSH_TOKEN }}
+          path: .archive
+
+      - name: Point the archive leg at that checkout
+        if: env.DOCS_SCOUT_MODE == 'live' && env.HAS_ARCHIVE_TOKEN == 'true'
+        run: echo "DOCS_SCOUT_ARCHIVE_DIR=${{ github.workspace }}/.archive" >> "$GITHUB_ENV"
+
+      - name: Install the Claude Code CLI
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: npm test
+
+      - name: Weekly run (${{ env.DOCS_SCOUT_MODE }})
+        id: run
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DOCS_SCOUT_NTFY_TOPIC: ${{ secrets.DOCS_SCOUT_NTFY_TOPIC }}
+        run: |
+          mkdir -p .ci
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set; the briefs fall back to the raw list"
+          fi
+          node writer/weekly.mjs
+
+      - name: Save run state
+        if: steps.run.outcome == 'success'
+        run: bash scripts/ci/state.sh save "Weekly state $(date -u +%F) (${DOCS_SCOUT_MODE})"
+
+      - name: Beat (result)
+        if: always()
+        run: node scripts/ops-beat.mjs --job docs-scout-weekly --outcome "${{ steps.run.outcome || job.status }}" --heartbeats "$DOCS_SCOUT_HEARTBEATS_FILE" --started "${STARTED:-0}"

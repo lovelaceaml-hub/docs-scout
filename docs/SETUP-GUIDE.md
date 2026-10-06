@@ -354,3 +354,34 @@ cd ~/Projects/docs-scout && npm test
 dependency-injected, so `npm test` never spends a real model call or fires a real
 notification. Live behavior against the real CLIs is checked by hand (see
 `writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.
+
+## Cloud (GitHub Actions)
+
+The daily alert check and the Sunday briefs can run in GitHub Actions on Anthony's Claude subscription (no API key). The media leg (yt-dlp, mlx-whisper, Apple Vision OCR) and the Google Drive copies stay on the Mac.
+
+**Workflows** (`.github/workflows/`):
+
+- `daily.yml`: 15:20 UTC every day (08:20 PDT, 07:20 PST). Collector, triage, alert gate, alert.
+- `weekly.yml`: 15:40 UTC Sundays (08:40 PDT, 07:40 PST). Briefs, guide updates, text archive refresh.
+- `test.yml`: `npm test` on every push and pull request.
+
+Both jobs end with an ops heartbeat (`scripts/ops-beat.mjs`, jobs `docs-scout-daily` and `docs-scout-weekly`, host `gha`). Without `OPS_BEAT_URL` and `OPS_TOKEN_CLOUD` the beat step prints one line and does nothing.
+
+**What is different in the cloud** (`DOCS_SCOUT_PROFILE=ci`, which merges `config/profiles/ci.json` over `config/config.json`):
+
+- No Word copies to Drive and no Drive text mirror: the committed Markdown and the private docs-scout-archive repository are the copies.
+- No media leg (`archive.media.enabled` is false).
+- Only Claude runs (`DOCS_SCOUT_PROVIDERS=claude`); `claude -p` signs in with `CLAUDE_CODE_OAUTH_TOKEN`, the only credential `buildChildEnv()` lets through.
+- Phone pings go through the ops notify relay (`OPS_NOTIFY_URL`, or `OPS_BEAT_URL` with `/beat` replaced by `/notify`, plus `OPS_TOKEN_CLOUD`), so the ntfy topic is never in GitHub. `DOCS_SCOUT_NTFY_TOPIC` is an optional fallback only.
+- Run state lives on the `scout-state` branch, checked out at `data/` by `scripts/ci/state.sh` (state, ledger, guide inbox, 30 days of facts). The docs corpus is kept in the Actions cache.
+
+**Modes** (repository variable `SCOUT_MODE`, or the `mode` input when run by hand; default `shadow`):
+
+- `shadow`: the parallel week. No pings at all, Sunday briefs go to `ci/digests/`, guide edits are computed but not written, the archive is left to the Mac, and only `ci/` is committed.
+- `live`: the real thing. Briefs to `digests/`, guide edits committed, archive refreshed into docs-scout-archive (needs the `ARCHIVE_PUSH_TOKEN` secret), pings sent.
+
+**Secrets** (Settings, Secrets and variables, Actions): `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token` on the Mac), `OPS_BEAT_URL`, `OPS_TOKEN_CLOUD`, optional `OPS_NOTIFY_URL`, `ARCHIVE_PUSH_TOKEN` (fine-grained token, Contents read and write on docs-scout-archive only; live mode), optional `DOCS_SCOUT_NTFY_TOPIC`.
+
+**Seeding the state** (once, before the first cloud run, from the Mac checkout): `bash scripts/ci/seed-state-from-mac.sh` shows what it would push; `--push` creates `scout-state`. It reads `data/` and never changes it. A run with no `scout-state` branch stops with a clear message instead of treating every source as new.
+
+**Paths**: `config/config.json` uses `${HOME}` and `${PROJECTS_ROOT}` (default `$HOME/Projects`), expanded by `collector/lib/config.mjs`, so the Mac resolves exactly the same folders as before.

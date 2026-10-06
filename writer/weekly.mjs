@@ -42,10 +42,14 @@ import { commitAndPush } from "./lib/gitCommit.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
 import { runGuideUpdates } from "./guide-update.mjs";
 import { refreshTextArchive } from "../archive/refresh.mjs";
+import { loadConfig as loadProjectConfig, shadowMode } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
 const DIGESTS = path.join(ROOT, "digests");
+// Where the cloud parallel run writes its briefs, so they can be compared with
+// the Mac's without either overwriting the other.
+const SHADOW_DIGESTS_REL = path.join("ci", "digests");
 const JOB = "docs-scout-weekly";
 
 function longDate(iso) {
@@ -104,13 +108,16 @@ function saveCombinedSheet({ dataDir, facts, sourceRows, failures, notes, now, c
  * @param {boolean} [input.dryRun]     everything except notify, Drive, commit and the week marker
  * @param {boolean} [input.collectFirst]
  * @param {object[]} [input.guideUpdates]  Section 8 passes the week's guide edits; the heading drops when empty
+ * @param {boolean} [input.shadow]     the cloud parallel run: briefs go to ci/digests, guides and the
+ *                                     archive are left alone, and only ci/ is committed
  */
 export async function runWeekly({
   config,
   now = new Date().toISOString(),
   dataDir = DATA,
-  digestsDir = DIGESTS,
+  digestsDir = null,
   dryRun = false,
+  shadow = shadowMode(),
   collectFirst = true,
   guideUpdates = null,
   driveFolder = null,
@@ -136,6 +143,7 @@ export async function runWeekly({
     failures: 0,
     error: null,
   };
+  digestsDir = digestsDir || (shadow ? path.join(repoRoot, SHADOW_DIGESTS_REL) : DIGESTS);
   const heartbeat = (ok, detail) => {
     if (dryRun) return;
     heartbeatFn({ job: JOB, ok, detail, now: new Date() });
@@ -197,7 +205,7 @@ export async function runWeekly({
     // summary appears in the same Sunday delivery. A guide failure is isolated:
     // no guide or inbox row changes, but briefs can still ship.
     const guideRun = guideUpdates === null
-      ? await guideUpdateFn({ config, dataDir, root: repoRoot, now, dryRun, log })
+      ? await guideUpdateFn({ config, dataDir, root: repoRoot, now, dryRun: dryRun || shadow, log })
       : { updates: guideUpdates, error: null };
     const appliedGuideUpdates = guideRun.updates || [];
     if (guideRun.error) log(`weekly: guide updates skipped (${guideRun.error})`);
@@ -249,12 +257,19 @@ export async function runWeekly({
     }
 
     // 6. The Word copies he reads on his phone.
-    summary.drive = await driveFn({
-      briefs: written,
-      folder: driveFolder || config.output?.driveFolder || defaultDriveFolder(),
-      datePrefix,
-      log,
-    });
+    // In the cloud there is no Drive mount (config.output.driveCopies is false):
+    // the committed Markdown is the copy he reads.
+    if (config.output?.driveCopies === false) {
+      summary.drive = { available: false, skipped: "driveCopies is off", results: [] };
+      log("weekly: Word copies to Drive are off in this profile");
+    } else {
+      summary.drive = await driveFn({
+        briefs: written,
+        folder: driveFolder || config.output?.driveFolder || defaultDriveFolder(),
+        datePrefix,
+        log,
+      });
+    }
 
     // 7. ONE ping for all three. Watchman doctrine: a week where genuinely
     //    nothing happened is silence, not an "all quiet" push.
@@ -268,6 +283,7 @@ export async function runWeekly({
         body: `${counts}.${driveNote}`,
         priority: "default",
         tags: "newspaper",
+        event: "docs-scout-weekly",
       });
       log(`weekly: notified (banner=${summary.notified.banner} ntfy=${summary.notified.ntfy})`);
     } else {
@@ -277,7 +293,9 @@ export async function runWeekly({
     // 8. Refresh the separate text archive only after the briefs have been
     // delivered. A slow or failed archive must never delay or erase them; it
     // does make the heartbeat unhealthy so Watchman can report the exact leg.
-    if (config.archive?.repository) {
+    if (shadow) {
+      log("weekly: shadow mode: the text archive refresh is left to the Mac");
+    } else if (config.archive?.repository) {
       try {
         summary.archive = await archiveFn({ config, dataDir, projectRoot: repoRoot, log });
         if (!summary.archive?.ok) log(`weekly: archive refresh incomplete (${(summary.archive?.errors || []).join("; ")})`);
@@ -290,8 +308,8 @@ export async function runWeekly({
     // 9. Briefs, guide edits and the TOC are committed deliverables.
     summary.commit = await commitFn({
       cwd: repoRoot,
-      paths: ["digests", "guides", "ARCHIVE-TOC.md"],
-      message: `Weekly briefs: ${datePrefix} (${counts})`,
+      paths: shadow ? [path.relative(repoRoot, digestsDir) || "ci"] : ["digests", "guides", "ARCHIVE-TOC.md"],
+      message: `Weekly briefs${shadow ? " (cloud shadow)" : ""}: ${datePrefix} (${counts})`,
       log,
     });
 
@@ -377,7 +395,7 @@ async function main(argv) {
     process.stdout.write(HELP);
     return 0;
   }
-  const config = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  const config = loadProjectConfig({ root: ROOT });
   const say = (msg) => {
     if (!args.quiet) process.stderr.write(`${msg}\n`);
   };

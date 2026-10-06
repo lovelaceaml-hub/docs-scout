@@ -14,7 +14,16 @@
  * The Room's config; that project is mothballed, so there is deliberately no
  * fallback to it or to any other project's file. A missing, unreadable or
  * malformed file degrades to "banner only" rather than failing the run, and
- * says why on stderr (the job log). Those messages never include the topic.
+ * says why on stderr (the job log). Those messages never include the topic. *
+ * In the cloud (GitHub Actions) there is no banner and no notify.json. Two
+ * more legs cover that, both read from the environment, never from a file:
+ *   - the ops notify relay (OPS_NOTIFY_URL, or OPS_BEAT_URL with /beat
+ *     swapped for /notify, plus OPS_TOKEN_CLOUD). The relay holds the ntfy
+ *     topic, so GitHub never sees it. Preferred.
+ *   - DOCS_SCOUT_NTFY_TOPIC (and optional DOCS_SCOUT_NTFY_SERVER), used only
+ *     when there is no notify.json and no relay.
+ * DOCS_SCOUT_MODE=shadow (the cloud parallel week) sends nothing at all and
+ * says what it would have sent. None of these legs ever logs a topic or token.
  */
 import { execFile as execFileCb } from "node:child_process";
 import fs from "node:fs";
@@ -24,7 +33,7 @@ import { fileURLToPath } from "node:url";
 
 const HOME = os.homedir();
 const DEFAULT_NOTIFY_CONFIG = fileURLToPath(new URL("./config/notify.json", import.meta.url));
-const DEFAULT_HEARTBEATS_FILE = path.join(HOME, "Automation", "heartbeats.jsonl");
+const DEFAULT_HEARTBEATS_FILE = process.env.DOCS_SCOUT_HEARTBEATS_FILE || path.join(HOME, "Automation", "heartbeats.jsonl");
 const SETUP_HINT =
   "Copy config/notify.example.json to config/notify.json, put the ntfy topic in it, and chmod 600 it";
 
@@ -126,11 +135,76 @@ export async function ntfyPush(title, body, { priority = "default", tags = "eyes
  * each resolves a boolean — so a caller always gets back which leg actually
  * worked rather than a promise that could reject partway through.
  */
-export async function notify({ title, body, priority = "default", tags = "eyes", notifyConfigPath, execImpl, warn } = {}) {
+export async function notify({
+  title,
+  body,
+  priority = "default",
+  tags = "eyes",
+  event = "docs-scout",
+  notifyConfigPath,
+  execImpl,
+  warn,
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+} = {}) {
   const safeTitle = String(title || "").replace(/[\r\n]+/g, " ").slice(0, 200);
+  if (String(env.DOCS_SCOUT_MODE || "").trim().toLowerCase() === "shadow") {
+    (warn || stderrWarn)(`docs-scout: shadow mode: would notify "${safeTitle}" (${priority}); nothing sent`);
+    return { banner: false, ntfy: false, shadow: true };
+  }
+  // Off a Mac there is no osascript; the call fails fast and reports false.
   const banner = await desktopBanner(safeTitle, body, { execImpl });
+  const relayCfg = relayConfig(env);
+  if (relayCfg) {
+    const relay = await relayPush({ event, title: safeTitle, message: body, ...relayCfg, fetchImpl, warn });
+    return { banner, ntfy: false, relay };
+  }
+  if (!notifyConfigPath && env.DOCS_SCOUT_NTFY_TOPIC && !fs.existsSync(DEFAULT_NOTIFY_CONFIG)) {
+    // Cloud fallback: build the ntfy block from the environment, in memory only.
+    return { banner, ntfy: await ntfyFromEnv(safeTitle, body, { priority, tags, env, execImpl, warn }) };
+  }
   const ntfy = await ntfyPush(safeTitle, body, { priority, tags, notifyConfigPath, execImpl, warn });
   return { banner, ntfy };
+}
+
+/** The relay endpoint and token from the environment, or null when either is missing. */
+export function relayConfig(env = process.env) {
+  const token = String(env.OPS_TOKEN_CLOUD || "").trim();
+  let url = String(env.OPS_NOTIFY_URL || "").trim();
+  if (!url && env.OPS_BEAT_URL) url = String(env.OPS_BEAT_URL).trim().replace(/\/beat\/?$/, "/notify");
+  if (!url || !token || !/^https:\/\//.test(url)) return null;
+  return { url, token };
+}
+
+/** POST to the ops notify relay. Never throws; never logs the token. */
+export async function relayPush({ event, title, message, url, token, link = null, fetchImpl = globalThis.fetch, warn = stderrWarn }) {
+  const payload = { event: /^[a-z0-9][a-z0-9-]{1,40}$/.test(event) ? event : "docs-scout", title, message: String(message || "").slice(0, 300) };
+  if (link) payload.url = link;
+  try {
+    const res = await fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Ops-Token": token },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) warn(`docs-scout: notify relay answered HTTP ${res.status}`);
+    return Boolean(res.ok);
+  } catch (error) {
+    warn(`docs-scout: notify relay failed (${error?.name || "error"})`);
+    return false;
+  }
+}
+
+async function ntfyFromEnv(title, body, { priority, tags, env, execImpl, warn }) {
+  const os_ = await import("node:os");
+  const tmp = fs.mkdtempSync(path.join(os_.tmpdir(), "docs-scout-ntfy-"));
+  const file = path.join(tmp, "notify.json");
+  try {
+    fs.writeFileSync(file, JSON.stringify({ ntfy: { enabled: true, server: env.DOCS_SCOUT_NTFY_SERVER || "https://ntfy.sh", topic: env.DOCS_SCOUT_NTFY_TOPIC } }), { mode: 0o600 });
+    return await ntfyPush(title, body, { priority, tags, notifyConfigPath: file, execImpl, warn });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 /** "2026-07-31 10:50:03" — matches every other job's heartbeat timestamp format on this Mac exactly. */
@@ -151,4 +225,4 @@ export function appendHeartbeat({ job, ok, detail, file = DEFAULT_HEARTBEATS_FIL
   }
 }
 
-export const _internal = { heartbeatTs, DEFAULT_NOTIFY_CONFIG, DEFAULT_HEARTBEATS_FILE };
+export const _internal = { heartbeatTs, DEFAULT_NOTIFY_CONFIG, DEFAULT_HEARTBEATS_FILE, relayConfig };

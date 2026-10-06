@@ -1,0 +1,84 @@
+name: Daily alert check (cloud)
+
+# The Mac job runs at 08:20 Pacific. GitHub cron is UTC and ignores DST:
+# 15:20 UTC is 08:20 PDT and 07:20 PST, both fine for a morning alert check.
+on:
+  schedule:
+    - cron: "20 15 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "shadow (no phone pings, parallel with the Mac) or live"
+        type: choice
+        options: [shadow, live]
+        default: shadow
+      bootstrap:
+        description: "Start scout-state empty if it does not exist (every source will look new)"
+        type: boolean
+        default: false
+
+# One writer for the scout-state branch: daily and weekly never overlap.
+concurrency:
+  group: docs-scout-state
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  DOCS_SCOUT_PROFILE: ci
+  DOCS_SCOUT_MODE: ${{ inputs.mode || vars.SCOUT_MODE || 'shadow' }}
+  DOCS_SCOUT_PROVIDERS: claude
+  DOCS_SCOUT_HEARTBEATS_FILE: ${{ github.workspace }}/.ci/heartbeats.jsonl
+  OPS_BEAT_URL: ${{ secrets.OPS_BEAT_URL }}
+  OPS_TOKEN_CLOUD: ${{ secrets.OPS_TOKEN_CLOUD }}
+  OPS_NOTIFY_URL: ${{ secrets.OPS_NOTIFY_URL }}
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Beat (start)
+        run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          node scripts/ops-beat.mjs --job docs-scout-daily --status start
+
+      - name: Restore run state (scout-state branch -> data/)
+        env:
+          BOOTSTRAP: ${{ inputs.bootstrap || 'false' }}
+        run: bash scripts/ci/state.sh restore
+
+      - name: Install the Claude Code CLI
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
+
+      - name: Tests
+        run: npm test
+
+      - name: Daily run (${{ env.DOCS_SCOUT_MODE }})
+        id: run
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DOCS_SCOUT_NTFY_TOPIC: ${{ secrets.DOCS_SCOUT_NTFY_TOPIC }}
+        run: |
+          mkdir -p .ci
+          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+            echo "::warning::CLAUDE_CODE_OAUTH_TOKEN is not set; triage falls back to the deterministic path"
+          fi
+          node writer/daily.mjs
+
+      - name: Save run state
+        if: steps.run.outcome == 'success'
+        run: bash scripts/ci/state.sh save "Daily state $(date -u +%F) (${DOCS_SCOUT_MODE})"
+
+      - name: Beat (result)
+        if: always()
+        run: node scripts/ops-beat.mjs --job docs-scout-daily --outcome "${{ steps.run.outcome || job.status }}" --heartbeats "$DOCS_SCOUT_HEARTBEATS_FILE" --started "${STARTED:-0}"

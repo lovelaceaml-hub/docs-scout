@@ -40,6 +40,8 @@ The jobs call these scripts by path, so don't move or rename them. Archived text
 to the separate private docs-scout-archive repository, not to this one. Setup and install
 steps are in the [Setup Guide](docs/SETUP-GUIDE.md).
 
+The same two jobs can also run in GitHub Actions (`.github/workflows/daily.yml` and `weekly.yml`) on the Claude subscription, first in a no-pings shadow mode next to the Mac and then live. The media leg and the Drive copies stay on the Mac. See [Setup Guide, Cloud](docs/SETUP-GUIDE.md#cloud-github-actions).
+
 ## Running the tests
 
 ```bash

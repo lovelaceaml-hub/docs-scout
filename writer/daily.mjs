@@ -35,6 +35,7 @@ import { alertsLedger } from "./lib/alertsLedger.mjs";
 import { saveFactsSidecar, stemFor } from "../collector/lib/factsArchive.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
 import { queuePracticeItems } from "./guide-update.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -173,7 +174,7 @@ export async function runDaily({
         continue;
       }
 
-      const sent = await notifyFn({ title, body: prose, priority: "high", tags: "rotating_light" });
+      const sent = await notifyFn({ title, body: prose, priority: "high", tags: "rotating_light", event: "docs-scout-alert" });
       ledger.append({
         key,
         ts: now,
@@ -244,7 +245,7 @@ const HELP = `docs-scout daily writer
 `;
 
 function loadConfig() {
-  return JSON.parse(fs.readFileSync(path.join(ROOT, "config", "config.json"), "utf8"));
+  return loadProjectConfig({ root: ROOT });
 }
 
 async function main(argv) {

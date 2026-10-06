@@ -1,5 +1,5 @@
 {
-  "_comment": "Docs Scout configuration. NO SECRETS EVER. The ntfy topic is read at runtime from config/notify.json (gitignored, chmod 600; template config/notify.example.json); it is never stored here. Sources are added one section at a time: an adapter file with no entry here simply does not run.",
+  "_comment": "Docs Scout configuration. NO SECRETS EVER. Paths use ${HOME} and ${PROJECTS_ROOT} (default $HOME/Projects), expanded by collector/lib/config.mjs; config/profiles/ci.json is merged over this file in GitHub Actions. The ntfy topic is read at runtime from config/notify.json (gitignored, chmod 600; template config/notify.example.json); it is never stored here. Sources are added one section at a time: an adapter file with no entry here simply does not run.",
 
   "http": {
     "userAgent": "docs-scout/1.0",
@@ -41,7 +41,7 @@
 
   "archive": {
     "_comment": "What archive/pull-docs.mjs downloads and what the Sunday archive refresh mirrors. Deliberately SEPARATE from sources.docs-pages even though both start at an llms.txt: the watcher polls a rotating slice to spot changes, this pulls everything to preserve the full text.",
-    "repository": "/Users/anthony/Projects/docs-scout-archive",
+    "repository": "${PROJECTS_ROOT}/docs-scout-archive",
     "repositoryWeb": "https://github.com/lovelaceaml-hub/docs-scout-archive",
     "products": ["claude-code", "codex", "vercel", "supabase"],
     "driveSubfolder": "Text Archive",
@@ -51,9 +51,9 @@
       "mediaSubfolder": "Media",
       "manualInbox": "Manual Inbox",
       "ytDlp": "/Library/Frameworks/Python.framework/Versions/3.13/bin/yt-dlp",
-      "python": "/Users/anthony/Projects/video-transcriber/.venv/bin/python3",
-      "companion": "/Users/anthony/Projects/video-transcriber/companion",
-      "ffmpeg": "/Users/anthony/Projects/video-transcriber/.venv/lib/python3.13/site-packages/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v7.1",
+      "python": "${PROJECTS_ROOT}/video-transcriber/.venv/bin/python3",
+      "companion": "${PROJECTS_ROOT}/video-transcriber/companion",
+      "ffmpeg": "${PROJECTS_ROOT}/video-transcriber/.venv/lib/python3.13/site-packages/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v7.1",
       "whisperModel": "mlx-community/whisper-large-v3-mlx"
     },
     "corpora": [
@@ -188,7 +188,7 @@
 
   "output": {
     "_comment": "Word copies of the three Sunday briefs, so they open properly in the Google Drive app on his phone. The markdown in digests/ stays the committed source of truth. Section 9 uses this same folder for the content archive.",
-    "driveFolder": "/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Automation/Docs Scout"
+    "driveFolder": "${HOME}/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Automation/Docs Scout"
   },
 
   "sources": {
