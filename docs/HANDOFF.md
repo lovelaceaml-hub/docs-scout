@@ -1,5 +1,33 @@
 # Docs Scout: Handoff
 
+## October 14, 2026 (weekly heartbeat red for 10 runs: four causes fixed)
+
+### What Changed
+
+Watchman reported the last 10 `docs-scout-weekly` heartbeats as `ok:false`. Watchman (updated Oct 14) now alerts after two red weeklies in a row, so this had to be fixed. Causes, in order of how long they lasted:
+
+1. **X timeline mirrors dead (`config/config.json`).** `x-timeline` failed in every weekly in weekly.log since Aug 23, except Sept 6 (that one failed on the Drive mirror): xcancel.com answers HTTP 451 and nitter.poast.org no longer connects. One failed source is enough to make the heartbeat red. The mirrors are now `nitter.tiekoetter.com` (returns readable posts, checked Oct 14), then xcancel as a fallback. nitter.net answers but serves no posts, so it was not added.
+2. **Mac checkout diverged from GitHub.** PR #3 (GitHub Actions, merged Oct 6) landed on GitHub while the Mac committed the Oct 11 briefs. The Oct 11 push was rejected. The Mac's commit was rebased onto GitHub's main (no conflicts, `npm test` 425/425) and pushed. Nothing was lost. The code from #3 already rebases once and retries a rejected push.
+3. **YouTube channel feeds down (`collector/sources/supabase-youtube.mjs`).** Since early October, youtube.com/feeds/videos.xml answers 404 for every channel, on and off. Many projects reported this; it is YouTube's problem, not the channel id. On a status, network or timeout failure, the source now lists the channel's /videos tab with the archive's yt-dlp (`--flat-playlist`, about 1 to 25 seconds). It fetches description and date only for videos the ledger has not reported. Keys and URLs match the feed, so nothing is reported twice. A wrong-type 200 still fails loudly. Without yt-dlp (the CI profile), the feed error is thrown as before. 3 new tests.
+4. **Transcription broken by PR #3 (`archive/transcribe.mjs`).** #3 put the `loadConfig` import inside the embedded `PYTHON_HELPER` string, so every transcription since Oct 6 failed with a Python SyntaxError. The Oct 14 run moved the "Skills barely helped AI agents" video to needs-review because of it. The import is back with the module's imports. A new test parses the helper as Python, and that test fails on the old code. That queue item was put back to `queued` (its downloaded media is kept and reused).
+
+Not a code problem, but it hit the same run: the Mac's Claude CLI sign-in died at 2026-10-14 23:49Z. The ai-usage-dashboard refresh job timed out mid-refresh, and the saved credentials were left with no refresh token. Every `claude -p` failed with "OAuth session expired and could not be refreshed", so the first Oct 14 run shipped raw-list briefs. Anthony signed the CLI back in the same evening.
+
+Earlier notes about yt-dlp lacking a JavaScript runtime and the Drive `archive-manifest.json` deadlock are already handled: `--js-runtimes deno` and the Sept 30 placeholder-safe Drive replace. The Oct 11 403 on one video was transient: the same download succeeded by hand on Oct 14.
+
+### Verification
+
+- `npm test`: 429 pass, 0 fail (4 new).
+- x-timeline run in isolation against each mirror: tiekoetter 3 posts, nitter.net "no readable posts", xcancel HTTP 451.
+- supabase-youtube fallback run live against the real channel with the feed forced to 404: 15 videos, newest with full description and date.
+- Weekly job run twice through its LaunchAgent (`launchctl kickstart`). Run 1 (Oct 14, 17:38 PT) had x-timeline green, but supabase-youtube failed before the fallback existed, and the write-ups fell back (CLI signed out). For run 2, `data/state/weekly-run.json` was set back to `2026-10-11T15:40:05.486Z`, so it rebuilt the whole week. The 2026-10-15 briefs (256 facts) were rewritten with real AI write-ups, replacing run 1's raw lists. Heartbeat `2026-10-14 18:19:27` `ok:true` ("256 fact(s) this week -> AI Tools 146 · Web Stack 67 · AI News 43"). Every source was green, no brief fell back, the archive and briefs commits pushed, and the requeued video transcribed (queue status `complete`). Afterwards `git status` was even with origin/main.
+
+### Worth knowing
+
+- The weekly cursor now sits at the proof run, so Sunday Oct 18's briefs cover Oct 15 to 18 only. The 2026-10-15 briefs hold Oct 11 to 15.
+- In the Oct 15 Web Stack brief the model wrote its own section heading dated "October 19, 2026". The header line above it is right. The prompt does not give the model the date; worth a look if it repeats.
+- Nitter mirrors keep dying. If x-timeline goes red again, test candidates with the same isolated call and update `mirrors`, or set `"enabled": false`.
+
 ## October 1, 2026 (own phone-alert config, no longer reads The Room)
 
 ### What Changed
