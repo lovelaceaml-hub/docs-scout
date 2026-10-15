@@ -433,6 +433,49 @@ test("an empty channel feed fails loudly instead of reporting nothing", async ()
   );
 });
 
+test("supabase youtube falls back to yt-dlp when the channel feed answers 404", async () => {
+  const cfg = { url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCabc", maxItems: 15 };
+  const calls = [];
+  const ctx = fakeCtx(cfg, {}, { state: {}, mode: "weekly" });
+  ctx.isNew = (key) => key === "yt:new1";
+  ctx.ytDlp = async (args) => {
+    calls.push(args);
+    if (args.includes("--flat-playlist")) {
+      assert.ok(args.includes("https://www.youtube.com/channel/UCabc/videos"));
+      return JSON.stringify({ entries: [{ id: "new1", title: "Fresh video" }, { id: "old1", title: "Seen video" }, { id: null }] });
+    }
+    assert.ok(args.includes("https://www.youtube.com/watch?v=new1"), "details are fetched only for new videos");
+    return JSON.stringify({ description: "What's new: things.", timestamp: 1791916706 });
+  };
+  const { items, seenCount, notes } = await supabaseYoutube.collect(ctx);
+  assert.equal(seenCount, 2);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(items.map((i) => i.key), ["yt:new1", "yt:old1"], "same keys as the feed, nothing filtered");
+  assert.equal(items[0].url, "https://www.youtube.com/watch?v=new1");
+  assert.equal(items[0].title, "Supabase video — Fresh video");
+  assert.equal(items[0].text, "What's new: things.");
+  assert.equal(items[0].published, new Date(1791916706 * 1000).toISOString());
+  assert.equal(items[1].text, "");
+  assert.ok(notes.some((n) => /yt-dlp instead/.test(n)));
+});
+
+test("supabase youtube keeps a wrong-type feed answer a loud failure, with no fallback", async () => {
+  const cfg = { url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCabc" };
+  const ctx = fakeCtx(cfg, {}, { state: {}, mode: "weekly" });
+  ctx.fetchText = async () => {
+    throw Object.assign(new Error("returned HTTP 200 with content-type text/html"), { kind: "format" });
+  };
+  ctx.ytDlp = async () => assert.fail("must not fall back on a format error");
+  await assert.rejects(() => supabaseYoutube.collect(ctx), /text\/html/);
+});
+
+test("supabase youtube reports both failures when the fallback lists nothing", async () => {
+  const cfg = { url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCabc" };
+  const ctx = fakeCtx(cfg, {}, { state: {}, mode: "weekly" });
+  ctx.ytDlp = async () => JSON.stringify({ entries: [] });
+  await assert.rejects(() => supabaseYoutube.collect(ctx), /HTTP 404.*listed no videos/);
+});
+
 // -------------------------------------------------------------- openai-academy
 
 test("openai academy accepts current direct and club-nested public URLs", async () => {
