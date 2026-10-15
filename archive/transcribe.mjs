@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSafeMediaPath, driveRelative, refreshArchiveIndexes, sha256, slug, upsertArtifact, validateMediaRoot } from "./media.mjs";
+import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_PYTHON = "/Users/anthony/Projects/video-transcriber/.venv/bin/python3";
@@ -18,7 +19,6 @@ sys.path.insert(0, companion)
 from paths import ensure_ffmpeg_on_path
 ensure_ffmpeg_on_path()
 import mlx_whisper
-import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 r = mlx_whisper.transcribe(audio, path_or_hf_repo=model,
                            condition_on_previous_text=False, verbose=None)
 segments = [{"start": s["start"], "end": s["end"], "text": s["text"].strip()}

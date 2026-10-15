@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,7 +9,7 @@ import path from "node:path";
 import { exportTextArchive } from "../archive/export-text.mjs";
 import { assertSafeMediaPath, driveRelative, driveRootRelative, migrateArchiveManifestDrivePaths, slug, upsertArtifact, validateMediaRoot } from "../archive/media.mjs";
 import { buildToc, renderToc } from "../archive/toc.mjs";
-import { assessReadability, renderTranscript, transcriptMetadata, transcribeMedia } from "../archive/transcribe.mjs";
+import { _internal as transcribeInternal, assessReadability, renderTranscript, transcriptMetadata, transcribeMedia } from "../archive/transcribe.mjs";
 import { ocrImage } from "../archive/ocr.mjs";
 import { consumePublicQueue, downloadQueueItem, enumerateCandidates, importWatchFolder, isTerminalStatus, refreshQueue, requeueJsRuntimeFailures, resolveDenoRuntime, retryQueueItem, _internal as videoInternal } from "../archive/videos.mjs";
 import { verifyArchive } from "../archive/verify.mjs";
@@ -628,4 +629,10 @@ test("an unparseable queue file does not crash refreshQueue", () => {
   seedQueueCorpus(dataDir);
   const result = refreshQueue({ config, dataDir, cloudStorageRoot: root });
   assert.equal(result.counts.total >= 1, true);
+});
+
+test("the embedded mlx-whisper helper is valid Python (a JS import once landed inside it)", () => {
+  const python = fs.existsSync("/usr/bin/python3") ? "/usr/bin/python3" : "python3";
+  execFileSync(python, ["-c", "import ast, sys; ast.parse(sys.stdin.read())"], { input: transcribeInternal.PYTHON_HELPER });
+  assert.doesNotMatch(transcribeInternal.PYTHON_HELPER, /^import \{/m);
 });
