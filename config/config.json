@@ -521,8 +521,8 @@
     "x-timeline": {
       "enabled": true,
       "modes": ["weekly"],
-      "_note": "x.com itself serves a JavaScript shell with no post text, for every user agent — so this reads a Nitter mirror. Anthony supplied xcancel (2026-07-31). Nitter instances break and vanish; mirrors are tried in order, a handle that fails is a note, and markup that yields no posts is reported as a failure rather than recorded as a quiet week. The /rss path is NOT used: it answers 200 with 'RSS reader not yet whitelisted!'.",
-      "mirrors": ["https://xcancel.com", "https://nitter.poast.org"],
+      "_note": "x.com itself serves a JavaScript shell with no post text, for every user agent — so this reads a Nitter mirror. Anthony supplied xcancel (2026-07-31). Nitter instances break and vanish; mirrors are tried in order, a handle that fails is a note, and markup that yields no posts is reported as a failure rather than recorded as a quiet week. The /rss path is NOT used: it answers 200 with 'RSS reader not yet whitelisted!'. 2026-10-14: xcancel answers HTTP 451 and nitter.poast.org is gone (every weekly since Sept 27 failed here); nitter.tiekoetter.com returns readable posts, nitter.net answers but serves no posts.",
+      "mirrors": ["https://nitter.tiekoetter.com", "https://xcancel.com"],
       "windowDays": 8,
       "maxPerHandle": 3,
       "maxChars": 1500,
