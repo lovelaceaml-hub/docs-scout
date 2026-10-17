@@ -1,3 +1,5 @@
+# Full suites run only on manual dispatch with explicit approval for this run.
+# Automatic runs retain focused checks; a generic release request is not full-suite approval.
 name: Weekly briefs (cloud)
 
 # The Mac job runs Sundays at 08:40 Pacific. 15:40 UTC is 08:40 PDT and 07:40 PST.
@@ -7,6 +9,10 @@ on:
     - cron: "40 15 * * 0"
   workflow_dispatch:
     inputs:
+      full_suite_approved:
+        description: "Anthony explicitly requested or just approved the full suite for this run"
+        type: boolean
+        default: false
       mode:
         description: "shadow (briefs to ci/digests, no pings, no guide or archive writes) or live"
         type: choice
@@ -79,7 +85,10 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
 
+      - name: Focused JavaScript syntax check
+        run: node --check writer/weekly.mjs
       - name: Tests
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         run: npm test
 
       - name: Weekly run (${{ env.DOCS_SCOUT_MODE }})

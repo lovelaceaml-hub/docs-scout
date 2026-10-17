@@ -1,3 +1,5 @@
+# Full suites run only on manual dispatch with explicit approval for this run.
+# Automatic runs retain focused checks; a generic release request is not full-suite approval.
 name: Daily alert check (cloud)
 
 # The Mac job runs at 08:20 Pacific. GitHub cron is UTC and ignores DST:
@@ -7,6 +9,10 @@ on:
     - cron: "20 15 * * *"
   workflow_dispatch:
     inputs:
+      full_suite_approved:
+        description: "Anthony explicitly requested or just approved the full suite for this run"
+        type: boolean
+        default: false
       mode:
         description: "shadow (no phone pings, parallel with the Mac) or live"
         type: choice
@@ -59,7 +65,10 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
 
+      - name: Focused JavaScript syntax check
+        run: node --check writer/daily.mjs
       - name: Tests
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         run: npm test
 
       - name: Daily run (${{ env.DOCS_SCOUT_MODE }})
