@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { copyBriefsToDrive, defaultDriveFolder, driveAvailable, findPython, markdownToDocx } from "../writer/lib/driveCopy.mjs";
-import { commitAndPush } from "../writer/lib/gitCommit.mjs";
+import { commitAndPush, githubSlug } from "../writer/lib/gitCommit.mjs";
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "docs-scout-delivery-test-"));
@@ -180,4 +180,62 @@ test("with no Drive folder known, the Word copies are skipped without throwing",
   });
   assert.equal(result.available, false);
   assert.match(notes.join(" "), /the markdown still shipped/);
+});
+
+// --- the archive remote check before committing ----------------------------------
+
+test("githubSlug reads https, credentialed https and ssh remotes to owner/repo", () => {
+  assert.equal(githubSlug("https://github.com/Owner/Repo.git\n"), "owner/repo");
+  assert.equal(githubSlug("https://github.com/owner/repo/"), "owner/repo");
+  assert.equal(githubSlug("https://x-access-token:s3cret@github.com/owner/repo.git"), "owner/repo");
+  assert.equal(githubSlug("git@github.com:owner/repo.git"), "owner/repo");
+  assert.equal(githubSlug("https://github.com.evil.example/owner/repo"), null);
+  assert.equal(githubSlug("https://example.com/github.com/owner/repo"), null);
+  assert.equal(githubSlug(""), null);
+});
+
+test("a matching https origin (with .git) lets the commit go ahead", async () => {
+  const exec = fakeExec([{ stdout: "https://github.com/Lovelace/Docs-Archive.git\n" }, {}, { stdout: "x.md\n" }, {}]);
+  const result = await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", push: false, expectRemote: "lovelace/docs-archive", execImpl: exec });
+  assert.deepEqual(exec.calls[0].args, ["remote", "get-url", "origin"]);
+  assert.deepEqual(exec.calls[1].args, ["add", "--", "digests"]);
+  assert.equal(result.error, null);
+  assert.equal(result.committed, true);
+});
+
+test("a matching ssh origin, and a credentialed https origin, both match", async () => {
+  const ssh = fakeExec([{ stdout: "git@github.com:lovelace/docs-archive.git\n" }, {}, { stdout: "x.md\n" }, {}]);
+  const sshResult = await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", push: false, expectRemote: "lovelace/docs-archive", execImpl: ssh });
+  assert.equal(sshResult.committed, true);
+
+  const creds = fakeExec([{ stdout: "https://x-access-token:s3cret@github.com/lovelace/docs-archive\n" }, {}, { stdout: "x.md\n" }, {}]);
+  const credsResult = await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", push: false, expectRemote: "lovelace/docs-archive", execImpl: creds });
+  assert.equal(credsResult.error, null);
+  assert.equal(credsResult.committed, true);
+});
+
+test("a remote for a different repo is refused before anything is added or committed", async () => {
+  const exec = fakeExec([{ stdout: "https://x-access-token:s3cret@github.com/someone/other-repo.git\n" }]);
+  const result = await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", expectRemote: "lovelace/docs-archive", execImpl: exec });
+  assert.match(result.error, /^archive remote check failed: /);
+  assert.match(result.error, /does not match the expected repo lovelace\/docs-archive/);
+  assert.equal(result.committed, false);
+  assert.equal(exec.calls.length, 1, "only the remote was read");
+  assert.equal(exec.calls.some((c) => c.args.includes("add") || c.args.includes("commit")), false);
+  assert.equal(result.error.includes("s3cret"), false);
+  assert.equal(result.error.includes("https://"), false);
+});
+
+test("an origin that cannot be read is refused without adding anything", async () => {
+  const exec = fakeExec([{ error: new Error("exit 2"), stderr: "error: No such remote 'origin'" }]);
+  const result = await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", expectRemote: "lovelace/docs-archive", execImpl: exec });
+  assert.match(result.error, /^archive remote check failed: could not read the origin remote/);
+  assert.equal(exec.calls.length, 1);
+});
+
+test("with no expectRemote there is no remote check at all", async () => {
+  const exec = fakeExec([{}, { stdout: "" }]);
+  await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", execImpl: exec });
+  assert.deepEqual(exec.calls[0].args, ["add", "--", "digests"]);
+  assert.equal(exec.calls.some((c) => c.args.includes("get-url")), false);
 });

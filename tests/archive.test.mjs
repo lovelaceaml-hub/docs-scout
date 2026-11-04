@@ -329,6 +329,7 @@ test("syncArchiveToDrive refuses to sync an empty archive or an archive below pr
   fs.rmdirSync(path.join(archiveRoot, "docs"));
   fs.writeFileSync(path.join(archiveRoot, "only-one.md"), "one");
 
+  // The drop is 3 entries; with maxDelete 2 that is larger than allowed, so it is still refused.
   await assert.rejects(
     syncArchiveToDrive({
       archiveRoot,
@@ -337,6 +338,7 @@ test("syncArchiveToDrive refuses to sync an empty archive or an archive below pr
       driveSubfolder: "Text Archive",
       cloudStorageRoot: root,
       stateFile,
+      maxDelete: 2,
       execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
     }),
     /below previous successful run count/,
@@ -547,4 +549,127 @@ test("allowlist files do not contain em dash or en dash characters", () => {
     assert.equal(hasEmDash, false, `${rel} contains em dash (U+2014)`);
     assert.equal(hasEnDash, false, `${rel} contains en dash (U+2013)`);
   }
+});
+
+// --- Drive floor: small drops are allowed, larger drops need an explicit override ---
+
+function driveShrinkFixture() {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  const driveParent = path.join(root, "GoogleDrive-test", "My Drive");
+  const driveFolder = path.join(driveParent, "Docs Scout");
+  fs.mkdirSync(driveParent, { recursive: true });
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+  const stateFile = path.join(root, "drive-sync.json");
+  const setFiles = (names) => {
+    fs.rmSync(archiveRoot, { recursive: true, force: true });
+    fs.mkdirSync(archiveRoot, { recursive: true });
+    for (const name of names) fs.writeFileSync(path.join(archiveRoot, name), name);
+  };
+  const sync = (extra = {}) =>
+    syncArchiveToDrive({
+      archiveRoot,
+      tocFile,
+      driveFolder,
+      driveSubfolder: "Text Archive",
+      cloudStorageRoot: root,
+      stateFile,
+      execImpl: (cmd, args, opts, cb) => cb(null, "", ""),
+      ...extra,
+    });
+  const floor = () => JSON.parse(fs.readFileSync(stateFile, "utf8")).lastEntryCount;
+  return { setFiles, sync, floor };
+}
+
+test("a small drop (within maxDelete) is allowed and the new count becomes the floor", async () => {
+  const fx = driveShrinkFixture();
+  fx.setFiles(["a.md", "b.md", "c.md", "d.md", "e.md"]);
+  await fx.sync();
+  assert.equal(fx.floor(), 5);
+
+  fx.setFiles(["a.md", "b.md", "c.md"]);
+  const result = await fx.sync();
+  assert.equal(result.entryCount, 3);
+  assert.equal(fx.floor(), 3, "the smaller count is now the floor");
+
+  // Once the floor has moved down, the next run at the same size is fine too.
+  await fx.sync();
+  assert.equal(fx.floor(), 3);
+});
+
+test("a drop larger than maxDelete is refused, with the way to accept it on purpose", async () => {
+  const fx = driveShrinkFixture();
+  fx.setFiles(["a.md", "b.md", "c.md", "d.md", "e.md"]);
+  await fx.sync();
+
+  fx.setFiles(["a.md", "b.md"]);
+  await assert.rejects(fx.sync({ maxDelete: 2 }), (err) => {
+    assert.match(err.message, /below previous successful run count \(5\) by 3, more than the allowed 2/);
+    assert.match(err.message, /--accept-drive-shrink/);
+    return true;
+  });
+  assert.equal(fx.floor(), 5, "a refused run leaves the floor where it was");
+});
+
+test("acceptShrink allows a drop larger than maxDelete, once, and sets the new floor", async () => {
+  const fx = driveShrinkFixture();
+  fx.setFiles(["a.md", "b.md", "c.md", "d.md", "e.md"]);
+  await fx.sync();
+
+  fx.setFiles(["a.md", "b.md"]);
+  const result = await fx.sync({ maxDelete: 2, acceptShrink: true });
+  assert.equal(result.entryCount, 2);
+  assert.equal(fx.floor(), 2);
+});
+
+test("an empty source is still refused, even with acceptShrink", async () => {
+  const fx = driveShrinkFixture();
+  fx.setFiles(["a.md", "b.md", "c.md"]);
+  await fx.sync();
+
+  fx.setFiles([]);
+  await assert.rejects(fx.sync({ acceptShrink: true }), /refusing to sync empty source archive/);
+  await assert.rejects(fx.sync(), /refusing to sync empty source archive/);
+  assert.equal(fx.floor(), 3);
+});
+
+test("refreshTextArchive hands the GitHub slug of repositoryWeb to the commit as expectRemote", async () => {
+  const root = temp();
+  const archiveRoot = path.join(root, "archive");
+  fs.mkdirSync(archiveRoot, { recursive: true });
+  const tocFile = path.join(root, "ARCHIVE-TOC.md");
+  fs.writeFileSync(tocFile, "# TOC");
+  const config = {
+    archive: { repository: archiveRoot, repositoryWeb: "https://github.com/Example/Archive", products: ["claude-code"], corpora: [corpus], driveSubfolder: "Text Archive" },
+    output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
+  };
+  const seen = {};
+  const result = await refreshTextArchive({
+    config,
+    dataDir: path.join(root, "data"),
+    projectRoot: root,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    exportFn: () => ({ items: 0 }),
+    tocFn: () => ({ file: tocFile }),
+    commitFn: async (args) => { seen.commit = args; return { committed: false, pushed: false, nothingToCommit: true, error: null }; },
+  });
+  assert.equal(seen.commit.expectRemote, "example/archive");
+  assert.equal(result.ok, true);
+});
+
+test("a repositoryWeb that is not a GitHub repo stops the refresh before anything is committed", async () => {
+  let committed = false;
+  const result = await refreshTextArchive({
+    config: { archive: { repository: "/tmp/none", repositoryWeb: "https://example.com/archive", products: ["claude-code"], corpora: [corpus] } },
+    pull: false,
+    syncDrive: false,
+    push: false,
+    commitFn: async () => { committed = true; return {}; },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0], /archive remote check failed/);
+  assert.equal(committed, false);
 });

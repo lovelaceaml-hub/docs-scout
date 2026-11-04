@@ -9,7 +9,7 @@ import { buildToc } from "./toc.mjs";
 import { syncArchiveToDrive } from "./sync-drive.mjs";
 import { driveRootRelative, migrateArchiveManifestDrivePaths } from "./media.mjs";
 import { consumePublicQueue, importWatchFolder, isTerminalStatus, refreshQueue } from "./videos.mjs";
-import { commitAndPush } from "../writer/lib/gitCommit.mjs";
+import { commitAndPush, githubSlug } from "../writer/lib/gitCommit.mjs";
 import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,6 +30,7 @@ export async function refreshTextArchive({
   watchFn = importWatchFolder,
   publicFn = consumePublicQueue,
   now = new Date(),
+  acceptDriveShrink = false,
   log = () => {},
 } = {}) {
   const archiveCfg = config.archive || {};
@@ -39,6 +40,11 @@ export async function refreshTextArchive({
   const corpora = (archiveCfg.corpora || []).filter((corpus) => selected.has(corpus.id));
   if (!archiveCfg.repository || !archiveCfg.repositoryWeb || corpora.length === 0) {
     return { ok: false, errors: ["archive repository/products are not configured"] };
+  }
+  // Only commit and push to the repo this config names; refuse if the folder is a different checkout.
+  const expectRemote = githubSlug(archiveCfg.repositoryWeb);
+  if (!expectRemote) {
+    return { ok: false, errors: ["archive remote check failed: repositoryWeb is not a GitHub repository URL"] };
   }
   const errors = [];
   const pulls = [];
@@ -120,6 +126,7 @@ export async function refreshTextArchive({
         driveSubfolder: archiveCfg.driveSubfolder || "Text Archive",
         stateFile: path.join(dataDir, "state", "drive-sync.json"),
         maxDelete: archiveCfg.maxDelete ?? 50,
+        acceptShrink: acceptDriveShrink,
         log,
       });
     }
@@ -128,6 +135,7 @@ export async function refreshTextArchive({
       paths: [...corpora.map((c) => c.id), "README.md", "archive-manifest.json"],
       message: `Refresh text archive: ${new Date(now).toISOString().slice(0, 10)}`,
       push,
+      expectRemote,
       log,
     });
     if (commit.error) errors.push(commit.error);
@@ -142,7 +150,9 @@ async function main(argv) {
   const pull = !argv.includes("--no-pull");
   const syncDrive = !argv.includes("--skip-drive");
   const push = !argv.includes("--no-push");
-  const result = await refreshTextArchive({ config, pull, syncDrive, push, log: (m) => process.stderr.write(`${m}\n`) });
+  // Explicit, one-off acceptance of a larger-than-allowed drop in the Drive mirror count.
+  const acceptDriveShrink = argv.includes("--accept-drive-shrink");
+  const result = await refreshTextArchive({ config, pull, syncDrive, push, acceptDriveShrink, log: (m) => process.stderr.write(`${m}\n`) });
   process.stdout.write(`${JSON.stringify({ ok: result.ok, errors: result.errors, items: result.exported?.items || 0, drive: result.drive?.target || null, commit: result.commit, terminalVideos: result.terminalVideos })}\n`);
   return result.ok ? 0 : 1;
 }

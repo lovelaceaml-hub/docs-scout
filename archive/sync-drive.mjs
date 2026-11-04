@@ -146,6 +146,7 @@ export async function syncArchiveToDrive({
   rsync = "/usr/bin/rsync",
   execImpl = execFileCb,
   maxDelete = 50,
+  acceptShrink = false,
   stateFile,
   log = () => {},
 }) {
@@ -170,8 +171,20 @@ export async function syncArchiveToDrive({
     previousCount = 0;
   }
 
-  if (previousCount > 0 && entryCount < previousCount) {
-    throw new Error(`refusing to sync: source entry count (${entryCount}) is below previous successful run count (${previousCount})`);
+  // A small drop (pages removed upstream) is allowed up to the same limit rsync
+  // gets as --max-delete. The lower count becomes the floor once this run succeeds
+  // (the state file is written below). A bigger drop needs acceptShrink, set on
+  // purpose with --accept-drive-shrink. With no positive maxDelete, nothing is allowed.
+  const allowedDrop = typeof maxDelete === "number" && maxDelete > 0 ? maxDelete : 0;
+  const drop = previousCount - entryCount;
+  if (previousCount > 0 && drop > 0 && !acceptShrink && drop > allowedDrop) {
+    throw new Error(
+      `refusing to sync: source entry count (${entryCount}) is below previous successful run count (${previousCount}) by ${drop}, ` +
+        `more than the allowed ${allowedDrop}. If these removals are intended, run the refresh once with --accept-drive-shrink to accept the smaller count.`,
+    );
+  }
+  if (previousCount > 0 && drop > 0) {
+    log(`archive: source has ${drop} fewer entries than the last successful sync; the new count ${entryCount} becomes the floor`);
   }
 
   const replaced = replaceOutdatedDriveFiles(resolvedArchiveRoot, path.resolve(target));
