@@ -1,3 +1,5 @@
+# Full suites run only on manual dispatch with explicit approval for this run.
+# Automatic runs retain focused checks; a generic release request is not full-suite approval.
 name: Daily alert check (cloud)
 
 # The Mac job runs at 08:20 Pacific. GitHub cron is UTC and ignores DST:
@@ -7,6 +9,10 @@ on:
     - cron: "20 15 * * *"
   workflow_dispatch:
     inputs:
+      full_suite_approved:
+        description: "Anthony explicitly requested or just approved the full suite for this run"
+        type: boolean
+        default: false
       mode:
         description: "shadow (no phone pings, parallel with the Mac) or live"
         type: choice
@@ -26,6 +32,10 @@ permissions:
   contents: write
 
 env:
+  # Same clock as the Mac, so "(alerted Tue)" labels and guide dates match it.
+  TZ: America/Los_Angeles
+  # Pinned so a new CLI release cannot change triage without a commit. Bump on purpose.
+  CLAUDE_CODE_VERSION: "2.1.305"
   DOCS_SCOUT_PROFILE: ci
   DOCS_SCOUT_MODE: ${{ inputs.mode || vars.SCOUT_MODE || 'shadow' }}
   DOCS_SCOUT_PROVIDERS: claude
@@ -36,11 +46,15 @@ env:
 
 jobs:
   daily:
+    # The timed run is off until Anthony turns it on: set the repository variable
+    # SCOUT_SCHEDULE to "on" (Settings, Secrets and variables, Actions, Variables).
+    # Until then the cron fires but the job is skipped, and manual runs work as before.
+    if: github.event_name != 'schedule' || vars.SCOUT_SCHEDULE == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -56,10 +70,13 @@ jobs:
 
       - name: Install the Claude Code CLI
         run: |
-          npm install -g @anthropic-ai/claude-code
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
           echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
 
+      - name: Focused JavaScript syntax check
+        run: node --check writer/daily.mjs
       - name: Tests
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         run: npm test
 
       - name: Daily run (${{ env.DOCS_SCOUT_MODE }})
@@ -82,3 +99,17 @@ jobs:
       - name: Beat (result)
         if: always()
         run: node scripts/ops-beat.mjs --job docs-scout-daily --outcome "${{ steps.run.outcome || job.status }}" --heartbeats "$DOCS_SCOUT_HEARTBEATS_FILE" --started "${STARTED:-0}"
+
+      - name: Report testing scope (authorization is not a pass)
+        if: always()
+        env:
+          FULL_SUITE_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite_approved }}
+        run: |
+          if [ "$FULL_SUITE_APPROVED" = "true" ]; then
+            echo "### Full-suite mode explicitly authorized" >> "$GITHUB_STEP_SUMMARY"
+            echo "Authorization is not a pass: inspect every suite step's outcome. Skipped or failed suites are not passes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Focused checks only: full suites NOT RUN" >> "$GITHUB_STEP_SUMMARY"
+            echo "A successful job does not indicate a full-suite pass. Full suites require Anthony's explicit request or immediate approval for this run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+

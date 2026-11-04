@@ -116,6 +116,7 @@ export async function runGuideUpdates({ config = {}, dataDir = DATA, root = ROOT
       const mapFile = path.join(root, "guides", `${product}.map.json`);
       if (!fs.existsSync(guideFile) || !fs.existsSync(mapFile)) throw new Error(`${product} guide or map is missing`);
       const original = fs.readFileSync(guideFile, "utf8");
+      const originalMap = fs.readFileSync(mapFile, "utf8");
       const map = loadMap(mapFile);
       const actual = new Set(parseGuide(original).sections.map((s) => s.id));
       for (const s of map.sections) if (s.present && !actual.has(s.id)) throw new Error(`${product}: ${s.id} is marked present but its anchors are missing`);
@@ -141,7 +142,7 @@ export async function runGuideUpdates({ config = {}, dataDir = DATA, root = ROOT
       next = appendChangeLog(next, localDate(now), `Filed ${items.length} new practice item${items.length === 1 ? "" : "s"} in ${[...new Set(changed)].join(", ")}.`);
       parseGuide(next);
       const nextMap = buildMap({ product, label: map.label, guidePath: map.guide, markdown: next, sources: map.sources, builtAt: now });
-      prepared.push({ product, label: map.label, original, next, guideFile, mapFile, nextMap, items, changed });
+      prepared.push({ product, label: map.label, original, originalMap, next, guideFile, mapFile, nextMap, items, changed });
     }
   } catch (err) {
     log(`guides: no updates applied — ${err.message}`);
@@ -160,7 +161,11 @@ export async function runGuideUpdates({ config = {}, dataDir = DATA, root = ROOT
       fs.writeFileSync(change.mapFile, `${JSON.stringify(change.nextMap, null, 2)}\n`, "utf8");
     }
   } catch (err) {
-    for (const change of prepared) fs.writeFileSync(change.guideFile, change.original, "utf8");
+    // Put back both halves of every guide, so a guide and its .map.json never disagree.
+    for (const change of prepared) {
+      fs.writeFileSync(change.guideFile, change.original, "utf8");
+      fs.writeFileSync(change.mapFile, change.originalMap, "utf8");
+    }
     return { updates: [], processed: 0, error: err.message };
   }
   const processed = new Set(relevant.map((item) => item.key));

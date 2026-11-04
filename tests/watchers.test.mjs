@@ -546,3 +546,13 @@ test("one dead listing does not take the OpenAI academy down", async () => {
     /every OpenAI Academy listing page failed/,
   );
 });
+
+test("yt-dlp and deno: the Mac path wins when it exists, otherwise PATH is searched", () => {
+  const { resolveTool } = supabaseYoutube._internal;
+  const has = (...paths) => (p) => paths.includes(p);
+  const env = { PATH: ["/usr/local/bin", "/usr/bin"].join(path.delimiter) };
+  assert.equal(resolveTool("/mac/yt-dlp", "yt-dlp", env, has("/mac/yt-dlp", "/usr/bin/yt-dlp")), "/mac/yt-dlp");
+  assert.equal(resolveTool("/mac/yt-dlp", "yt-dlp", env, has("/usr/bin/yt-dlp")), path.join("/usr/bin", "yt-dlp"));
+  assert.equal(resolveTool("/mac/yt-dlp", "yt-dlp", env, has()), null);
+  assert.equal(resolveTool("/mac/yt-dlp", "yt-dlp", {}, has()), null);
+});

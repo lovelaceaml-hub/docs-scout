@@ -41,16 +41,22 @@ export function findPython(candidates = PYTHON_CANDIDATES) {
   return null;
 }
 
+/**
+ * Fallback when config.output.driveFolder is not set: the Docs Scout folder on
+ * the one Google Drive mount under ~/Library/CloudStorage. Returns null when
+ * there is no mount or more than one, because guessing between accounts could
+ * write the briefs into the wrong Drive.
+ */
 export function defaultDriveFolder() {
-  return path.join(
-    os.homedir(),
-    "Library",
-    "CloudStorage",
-    "GoogleDrive-lovelace.aml@gmail.com",
-    "My Drive",
-    "Automation",
-    "Docs Scout",
-  );
+  const cloud = path.join(os.homedir(), "Library", "CloudStorage");
+  let mounts;
+  try {
+    mounts = fs.readdirSync(cloud).filter((name) => name.startsWith("GoogleDrive-"));
+  } catch {
+    return null;
+  }
+  if (mounts.length !== 1) return null;
+  return path.join(cloud, mounts[0], "My Drive", "Automation", "Docs Scout");
 }
 
 /**
@@ -60,6 +66,7 @@ export function defaultDriveFolder() {
  * ("My Drive") must already exist before anything is created inside it.
  */
 export function driveAvailable(folder = defaultDriveFolder()) {
+  if (!folder) return false;
   try {
     return fs.statSync(path.dirname(folder)).isDirectory();
   } catch {
@@ -126,7 +133,8 @@ export async function copyBriefsToDrive({
   log = () => {},
 }) {
   if (!driveAvailable(folder)) {
-    log(`drive: ${path.dirname(folder)} is not mounted — skipping the Word copies, the markdown still shipped`);
+    const where = folder ? `${path.dirname(folder)} is not mounted` : "no Google Drive folder is configured or mounted";
+    log(`drive: ${where}, skipping the Word copies; the markdown still shipped`);
     return { available: false, results: [] };
   }
   const results = [];

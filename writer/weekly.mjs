@@ -389,6 +389,17 @@ function compactSummary(summary) {
   return { ...summary, archive };
 }
 
+/**
+ * Non-zero when the run crashed, or when the briefs were written but could not
+ * be committed or pushed. On the Mac this only changes the exit code (the
+ * heartbeat already says ok:false and the briefs stay on disk). In GitHub
+ * Actions a non-zero exit skips saving the run state, so the week marker does
+ * not move past briefs that were never pushed and the next run rebuilds them.
+ */
+function exitCodeFor(summary) {
+  return summary.error || summary.commit?.error ? 1 : 0;
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -401,7 +412,7 @@ async function main(argv) {
   };
   const summary = await runWeekly({ config, dryRun: args.dryRun, collectFirst: args.collectFirst, log: say });
   process.stdout.write(`${JSON.stringify(compactSummary(summary))}\n`);
-  return summary.error ? 1 : 0;
+  return exitCodeFor(summary);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
@@ -415,4 +426,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     });
 }
 
-export const _internal = { longDate, saveCombinedSheet, compactSummary };
+export const _internal = { longDate, saveCombinedSheet, compactSummary, exitCodeFor };

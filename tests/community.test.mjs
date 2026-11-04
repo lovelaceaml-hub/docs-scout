@@ -510,7 +510,28 @@ test("a file that will not download keeps its old sha, so the change is not lost
   const { items, notes } = await codexDocs.collect(ctx);
   assert.equal(items.length, 0);
   assert.ok(notes.some((n) => /FAILED sandbox\.md/.test(n)));
-  assert.equal(state.shas["docs/sandbox.md"], undefined, "the new sha is NOT recorded — next run retries");
+  assert.equal(state.shas["docs/sandbox.md"], "old", "the new sha is NOT recorded, the old one stays, so the next run retries it as a change");
+});
+
+test("changed files past the per-run limit keep their old sha, so the next run still reports them", async () => {
+  const cfg = { repo: "openai/codex", path: "docs", maxFilesPerRun: 1 };
+  const state = { seeded: true, shas: { "docs/a.md": "a1", "docs/b.md": "b1" } };
+  const listing = [docFile("a.md", "a2"), docFile("b.md", "b2"), docFile("c.md", "c1")];
+  const blob = { encoding: "base64", content: Buffer.from("# Doc\n\nText.").toString("base64") };
+  const api = async (endpoint) => (endpoint.endsWith("/docs") ? listing : blob);
+
+  const first = await codexDocs.collect(ghCtx(cfg, { state, api }));
+  assert.equal(first.items.length, 1);
+  assert.ok(first.notes.some((n) => /2 more changed file\(s\) next run/.test(n)));
+  assert.equal(state.shas["docs/a.md"], "a2");
+  assert.equal(state.shas["docs/b.md"], "b1", "b was not read, so it keeps its old sha");
+  assert.equal(state.shas["docs/c.md"], undefined, "c is new and was not read, so it stays unknown");
+
+  const second = await codexDocs.collect(ghCtx(cfg, { state, api }));
+  assert.equal(second.items.length, 1);
+  assert.match(second.items[0].title, /docs\/b\.md — changed/);
+  const third = await codexDocs.collect(ghCtx(cfg, { state, api }));
+  assert.match(third.items[0].title, /docs\/c\.md — new file/);
 });
 
 test("a file disappearing from the docs folder is reported", async () => {
@@ -526,4 +547,26 @@ test("a file disappearing from the docs folder is reported", async () => {
 test("GraphQL strings are escaped, so a repo name can never break out of the query", () => {
   assert.equal(gqlString('a"b'), '"a\\"b"');
   assert.equal(gqlString(null), '""');
+});
+
+test("an awesome list past the per-run cap keeps the overflow for the next run, even with the README unchanged", async () => {
+  const cfg = { maxPerList: 2, lists: [{ repo: "o/list", label: "the list" }] };
+  const original = read("awesome-readme.md");
+  const added = ["alpha", "bravo", "charlie", "delta"]
+    .map((n) => `- [${n}](https://github.com/example/${n}) - Arrived this week.`)
+    .join("\n");
+  const grown = `${original}\n${added}\n`;
+  const reply = (content, sha) => async () => ({ sha, encoding: "base64", content: Buffer.from(content).toString("base64") });
+  const state = {};
+
+  await awesome.collect(ghCtx(cfg, { state, api: reply(original, "sha1") }));
+
+  const first = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.deepEqual(first.items.map((i) => i.title), ["the list: alpha", "the list: bravo"]);
+
+  const second = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.deepEqual(second.items.map((i) => i.title), ["the list: charlie", "the list: delta"]);
+
+  const third = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.equal(third.items.length, 0);
 });

@@ -170,8 +170,13 @@ export async function collectAll({
       const seenCount = Number.isFinite(result?.seenCount) ? result.seenCount : items.length;
 
       // The runner owns dedupe, never the adapter — see sources/INTERFACE.md rule 3.
-      const fresh = items.filter((item) => ledger.isNew(sid, item.key));
-      for (const item of fresh) {
+      // Checked and recorded one item at a time, so a key repeated inside this
+      // one run is kept once (first one wins) rather than becoming two facts.
+      const fresh = [];
+      for (const item of items) {
+        if (!ledger.isNew(sid, item.key)) continue;
+        ledger.record(sid, item.key, now);
+        fresh.push(item);
         facts.push({
           source: sid,
           brief: item.brief || mod.brief,
@@ -186,7 +191,6 @@ export async function collectAll({
           // onto the fact sheet, so this changes nothing about Sections 1–2.
           key: item.key || null,
         });
-        ledger.record(sid, item.key, now);
       }
 
       // Recording a fact as seen is only safe once it has been saved somewhere
@@ -320,7 +324,10 @@ export async function run(argv = []) {
 
   // A run where every source died is a failed run, and the exit code must say so
   // — that is what the launchd wrapper and the Watchman read.
-  if (failures.length > 0 && failures.length === sourceRows.length) return 1;
+  // A source that failed to load is in failures but has no row, so count both.
+  const rowIds = new Set(sourceRows.map((r) => r.id));
+  const loadFailures = failures.filter((f) => !rowIds.has(f.id)).length;
+  if (failures.length > 0 && failures.length === sourceRows.length + loadFailures) return 1;
   return 0;
 }
 

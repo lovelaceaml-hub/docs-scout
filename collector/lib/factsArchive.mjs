@@ -179,7 +179,10 @@ export function readRunsSince({ dataDir, since = null, log = () => {} }) {
         ts = runTimestamp(file, parsed?.generatedAt);
         mode = parsed?.mode || mode;
       } catch (err) {
-        log(`week: could not read ${name} — ${err.message}`);
+        // Fall back to the .txt sheet with the same stem. It sorts after the
+        // .json, so dropping the stem from `sidecars` here lets it through.
+        log(`week: could not read ${name}, trying its .txt sheet: ${err.message}`);
+        sidecars.delete(name.slice(0, -5));
         continue;
       }
     } else if (name.endsWith(".txt") && !sidecars.has(name.slice(0, -4))) {

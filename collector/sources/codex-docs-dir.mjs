@@ -76,8 +76,16 @@ export async function collect(ctx) {
 
   if (removed.length > 0) notes.push(`removed: ${removed.map((p) => p.split("/").pop()).join(", ")}`);
 
+  // A file that is not read this run keeps the sha it had before (or stays
+  // unknown if it is new), so the next run still sees it as changed.
+  const keepOld = (file) => {
+    if (file.path in known) nextShas[file.path] = known[file.path];
+    else delete nextShas[file.path];
+  };
+
   const budget = changed.slice(0, maxFiles);
   if (changed.length > budget.length) notes.push(`${changed.length - budget.length} more changed file(s) next run`);
+  for (const { file } of changed.slice(maxFiles)) keepOld(file);
 
   for (const { file, isNew } of budget) {
     let body = "";
@@ -87,10 +95,10 @@ export async function collect(ctx) {
         body = Buffer.from(blob.content, "base64").toString("utf8");
       }
     } catch (err) {
-      // One unreadable file must not cost the others, and its sha is NOT
+      // One unreadable file must not cost the others, and its new sha is NOT
       // recorded, so the next run tries again instead of losing the change.
       notes.push(`FAILED ${file.name} (${err instanceof GhError ? err.kind : "error"})`);
-      delete nextShas[file.path];
+      keepOld(file);
       continue;
     }
 
