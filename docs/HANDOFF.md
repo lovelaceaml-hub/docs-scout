@@ -10,7 +10,8 @@ Full review: [docs/reviews/2026-11-03-review.md](reviews/2026-11-03-review.md). 
 2. **Cloud timers are off until Anthony turns them on.** Every cloud run since Oct 6 failed within seconds because the `scout-state` branch was never seeded. The daily and weekly crons now skip unless the repository variable `SCOUT_SCHEDULE` is `on`. Manual runs are unchanged.
 3. **Bug fixes:** Codex docs watcher no longer drops changes past its per-run limit; a failed guide update restores each `.map.json` with its guide; the collector command line exits 1 when every source fails to load; `build-guide.mjs` and `pull-docs.mjs` start correctly from a path with a space.
 4. **Cloud-ready:** the Supabase YouTube fallback looks for yt-dlp and deno on PATH when the Mac paths are missing. The Mac paths still win.
-5. **Docs:** Drive path is `My Drive/Automation/Docs Scout`; test instructions follow the approval rule; the Google account name is out of README, Setup Guide and User Manual. AGENTS.md and CLAUDE.md now exist (the Oct 1 note below is out of date).
+5. **Later the same night, Anthony widened the task to making the changes:** capped sources keep their overflow for the next run; one fact per key per run; a corrupt sidecar falls back to its sheet; weekly exits 1 on a failed push; path-limited commits; the Drive fallback no longer names the account; Word copy italic fixes; cloud jobs on the Pacific clock with a pinned CLI and newer actions. Agent files were left alone (proposed wording is in the review).
+6. **Docs:** Drive path is `My Drive/Automation/Docs Scout`; test instructions follow the approval rule; the Google account name is out of README, Setup Guide and User Manual. AGENTS.md and CLAUDE.md now exist (the Oct 1 note below is out of date).
 
 ### Verification
 
