@@ -19,6 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileP as execFileSharedP } from "./exec.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONVERTER = path.join(ROOT, "scripts", "md-to-docx.py");
@@ -75,15 +76,7 @@ export function driveAvailable(folder = defaultDriveFolder()) {
 }
 
 function execFileP(execImpl, cmd, args) {
-  return new Promise((resolve) => {
-    try {
-      execImpl(cmd, args, { timeout: 120000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-        resolve({ error, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
-      });
-    } catch (error) {
-      resolve({ error, stdout: "", stderr: String(error?.message || error) });
-    }
-  });
+  return execFileSharedP(execImpl, cmd, args, { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
 }
 
 /**

@@ -13,10 +13,7 @@
  */
 import { runClaude } from "./ai.mjs";
 import { MAJOR_CRITERIA, criteriaList } from "./lib/criteria.mjs";
-
-function clean(s) {
-  return String(s ?? "").replace(/\s+/g, " ").trim();
-}
+import { clean } from "./lib/text.mjs";
 
 /** Stable identity for the alerts ledger — prefers the source's own dedupe key, then the URL, then title. */
 export function alertKey(fact) {

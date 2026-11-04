@@ -21,6 +21,7 @@
  */
 import { runClaude } from "./ai.mjs";
 import { PROFILE_CARD } from "./lib/criteria.mjs";
+import { clean } from "./lib/text.mjs";
 
 /** The three briefs, in the order they are written and notified. */
 export const BRIEFS = [
@@ -66,9 +67,6 @@ export function areaLabel(area) {
   return AREA_LABELS[area] || area || "Other";
 }
 
-function clean(s) {
-  return String(s ?? "").replace(/\s+/g, " ").trim();
-}
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

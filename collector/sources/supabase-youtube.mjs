@@ -28,6 +28,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { tagBlocks, firstText } from "../lib/xml.mjs";
 import { toIso } from "../lib/feeds.mjs";
+import { clip as clipText } from "../lib/text.mjs";
 
 export const id = "supabase-youtube";
 export const title = "Supabase on YouTube";
@@ -73,7 +74,7 @@ function channelIdOf(url) {
 }
 
 function clip(text, maxChars) {
-  return text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+  return clipText(text, maxChars, "…");
 }
 
 // The /videos tab via yt-dlp, newest first. `ctx.ytDlp` (tests only) stands in

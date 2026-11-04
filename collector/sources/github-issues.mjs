@@ -21,6 +21,7 @@
  */
 import { ghApi, GhError } from "../lib/gh.mjs";
 import { capPerGroup, describeTraction, sinceDate } from "../lib/traction.mjs";
+import { clip as clipText } from "../lib/text.mjs";
 
 export const id = "github-issues";
 export const title = "GitHub issues";
@@ -34,9 +35,10 @@ export function buildQuery(repo, since, qualifier) {
   return `repo:${repo} is:issue created:>=${since} ${qualifier}`;
 }
 
+const TRUNCATED = "\n…(truncated)";
+
 function clip(text, max) {
-  const s = String(text ?? "").replace(/\r\n/g, "\n").trim();
-  return s.length > max ? `${s.slice(0, max)}\n…(truncated)` : s;
+  return clipText(String(text ?? "").replace(/\r\n/g, "\n").trim(), max, TRUNCATED);
 }
 
 export async function collect(ctx) {
