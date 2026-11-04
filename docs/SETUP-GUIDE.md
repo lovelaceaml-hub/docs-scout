@@ -220,7 +220,7 @@ is missed, Watchman says so.
 
 The durable text repository is `/Users/anthony/Projects/docs-scout-archive`, with the private
 remote [lovelaceaml-hub/docs-scout-archive](https://github.com/lovelaceaml-hub/docs-scout-archive).
-Google Drive mirrors it at `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Text Archive/`.
+Google Drive mirrors it at `/Users/anthony/Library/CloudStorage/GoogleDrive-<your Google account>/My Drive/Automation/Docs Scout/Text Archive/`.
 Never initialize Git inside the Drive mount.
 
 Run a complete live refresh and verification:
@@ -249,7 +249,7 @@ it is not a second Git checkout.
   python.org 3.13 framework build (`/Library/Frameworks/Python.framework/Versions/3.13/bin/python3`),
   which is what `writer/lib/driveCopy.mjs` probes for first. There is no pandoc on this Mac
   and none is needed — `scripts/md-to-docx.py` handles the markdown the briefs actually use.
-- **Google Drive mounted**, at `~/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/`.
+- **Google Drive mounted**, at `~/Library/CloudStorage/GoogleDrive-<your Google account>/My Drive/`.
   The destination folder is `output.driveFolder` in `config/config.json`. If the mount is
   missing the Word step is skipped with a note and the markdown still ships — the code checks
   that the *parent* exists before creating anything, so an unmounted Drive can never turn
@@ -281,7 +281,7 @@ cd /Users/anthony/Projects/docs-scout && node archive/videos.mjs --download ITEM
 ```
 
 The output boundary is fixed at
-`/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Media/`.
+`/Users/anthony/Library/CloudStorage/GoogleDrive-<your Google account>/My Drive/Automation/Docs Scout/Media/`.
 The validator refuses another subfolder, a broad Drive target, a symlinked boundary, a
 symlinked product folder, or a symlinked final media/text file. Every existing descendant is
 checked by both lexical path and real path before it is used. Public downloads never read
@@ -346,12 +346,15 @@ that one off — the surrounding source keeps working.
 
 ## Running the tests
 
+The full suite (`npm test`) needs Anthony's explicit approval for that run (rule of
+2026-10-17 in `AGENTS.md`). For a change, run only the test files that cover it, for example:
+
 ```bash
-cd ~/Projects/docs-scout && npm test
+cd ~/Projects/docs-scout && node --test tests/guide-update.test.mjs
 ```
 
-364 tests, no network and no model call — every AI/CLI/curl/osascript/Vision boundary is
-dependency-injected, so `npm test` never spends a real model call or fires a real
+No test touches the network or a model: every AI/CLI/curl/osascript/Vision boundary is
+dependency-injected, so a test never spends a real model call or fires a real
 notification. Live behavior against the real CLIs is checked by hand (see
 `writer/daily.mjs --dry-run` / `--test-alert` above), not by the test suite.
 
@@ -363,7 +366,9 @@ The daily alert check and the Sunday briefs can run in GitHub Actions on Anthony
 
 - `daily.yml`: 15:20 UTC every day (08:20 PDT, 07:20 PST). Collector, triage, alert gate, alert.
 - `weekly.yml`: 15:40 UTC Sundays (08:40 PDT, 07:40 PST). Briefs, guide updates, text archive refresh.
-- `test.yml`: `npm test` on every push and pull request.
+- `test.yml`: a syntax check on every push to main and every pull request. The full `npm test` runs only from a manual run with `full_suite_approved` ticked, and only when Anthony asked for it.
+
+**Timers are off by default.** The daily and weekly crons skip unless the repository variable `SCOUT_SCHEDULE` is `on` (Settings, Secrets and variables, Actions, Variables). Manual runs (Actions, Run workflow) always work. Until the `scout-state` branch is seeded (below), every run stops at the state step.
 
 Both jobs end with an ops heartbeat (`scripts/ops-beat.mjs`, jobs `docs-scout-daily` and `docs-scout-weekly`, host `gha`). Without `OPS_BEAT_URL` and `OPS_TOKEN_CLOUD` the beat step prints one line and does nothing.
 

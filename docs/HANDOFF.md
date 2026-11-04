@@ -1,5 +1,22 @@
 # Docs Scout: Handoff
 
+## November 3, 2026 (review, cloud timers off, four small fixes)
+
+Full review: [docs/reviews/2026-11-03-review.md](reviews/2026-11-03-review.md). Draft pull request, not merged.
+
+### What Changed
+
+1. **Workflows follow the 2026-10-17 testing rule.** The workflow part of the open pull request 4 never reached main, so `test.yml` and both cloud jobs still ran `npm test` automatically. Now they run a syntax check, and the full suite only on a manual run with `full_suite_approved`.
+2. **Cloud timers are off until Anthony turns them on.** Every cloud run since Oct 6 failed within seconds because the `scout-state` branch was never seeded. The daily and weekly crons now skip unless the repository variable `SCOUT_SCHEDULE` is `on`. Manual runs are unchanged.
+3. **Bug fixes:** Codex docs watcher no longer drops changes past its per-run limit; a failed guide update restores each `.map.json` with its guide; the collector command line exits 1 when every source fails to load; `build-guide.mjs` and `pull-docs.mjs` start correctly from a path with a space.
+4. **Cloud-ready:** the Supabase YouTube fallback looks for yt-dlp and deno on PATH when the Mac paths are missing. The Mac paths still win.
+5. **Docs:** Drive path is `My Drive/Automation/Docs Scout`; test instructions follow the approval rule; the Google account name is out of README, Setup Guide and User Manual. AGENTS.md and CLAUDE.md now exist (the Oct 1 note below is out of date).
+
+### Verification
+
+- `node --check` on every changed file. `node --test` on `tests/community.test.mjs`, `tests/guide-update.test.mjs` and `tests/watchers.test.mjs`: 62 pass, 0 fail. The new tests fail on the old code.
+- Full suite not run (needs Anthony's approval). No live run, no Mac checks.
+
 ## October 14, 2026 (weekly heartbeat red for 10 runs: four causes fixed)
 
 ### What Changed

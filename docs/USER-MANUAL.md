@@ -277,7 +277,7 @@ one section at a time instead, and git holds every previous version either way.
 
 Open **[ARCHIVE-TOC.md](../ARCHIVE-TOC.md)**. It has one row per archived text item, grouped
 by product. **Private text copy** opens the versioned GitHub file; **Drive copy** gives the
-exact path under `My Drive/Docs Scout/Text Archive/`; **Original** opens the publisher.
+exact path under `My Drive/Automation/Docs Scout/Text Archive/`; **Original** opens the publisher.
 
 The archive currently covers Claude Code, Codex, Vercel and Supabase docs plus Anthropic,
 OpenAI and Vercel learning pages and the Supabase learning feed. The OpenAI Academy catalog
@@ -315,7 +315,7 @@ find **Video Transcriber**, and click its circular **Reload** button once. This 
 1. Open that course in the Chrome profile where you use Anthropic Academy and sign in yourself if it asks. OpenAI's public video pages may not require sign-in.
 2. Start the first lesson video. Click Chrome's puzzle-piece button, then **Video Transcriber**.
 3. In **Saving into**, choose this exact folder:
-   `/Users/anthony/Library/CloudStorage/GoogleDrive-lovelace.aml@gmail.com/My Drive/Docs Scout/Media/Manual Inbox`.
+   `/Users/anthony/Library/CloudStorage/GoogleDrive-<your Google account>/My Drive/Automation/Docs Scout/Media/Manual Inbox`.
 4. Select the lesson video and click the extension's download/transcribe button.
 
 That is the entire part Docs Scout cannot do for you: your own sign-in when required and one

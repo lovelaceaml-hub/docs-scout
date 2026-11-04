@@ -510,7 +510,7 @@ test("a file that will not download keeps its old sha, so the change is not lost
   const { items, notes } = await codexDocs.collect(ctx);
   assert.equal(items.length, 0);
   assert.ok(notes.some((n) => /FAILED sandbox\.md/.test(n)));
-  assert.equal(state.shas["docs/sandbox.md"], "old", "the new sha is NOT recorded, the old one stays — next run retries it as a change");
+  assert.equal(state.shas["docs/sandbox.md"], "old", "the new sha is NOT recorded, the old one stays, so the next run retries it as a change");
 });
 
 test("changed files past the per-run limit keep their old sha, so the next run still reports them", async () => {

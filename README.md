@@ -40,12 +40,15 @@ The jobs call these scripts by path, so don't move or rename them. Archived text
 to the separate private docs-scout-archive repository, not to this one. Setup and install
 steps are in the [Setup Guide](docs/SETUP-GUIDE.md).
 
-The same two jobs can also run in GitHub Actions (`.github/workflows/daily.yml` and `weekly.yml`) on the Claude subscription, first in a no-pings shadow mode next to the Mac and then live. The media leg and the Drive copies stay on the Mac. See [Setup Guide, Cloud](docs/SETUP-GUIDE.md#cloud-github-actions).
+The same two jobs can also run in GitHub Actions (`.github/workflows/daily.yml` and `weekly.yml`) on the Claude subscription, first in a no-pings shadow mode next to the Mac and then live. The media leg and the Drive copies stay on the Mac. The cloud timers are off until the repository variable `SCOUT_SCHEDULE` is set to `on`, and they cannot work until the `scout-state` branch is seeded from the Mac. See [Setup Guide, Cloud](docs/SETUP-GUIDE.md#cloud-github-actions) and the [2026-11-03 review](docs/reviews/2026-11-03-review.md) for the move-off-the-Mac plan.
 
 ## Running the tests
 
+The full suite (`npm test`) runs only when Anthony asks for it or approves it for that
+run (see [AGENTS.md](AGENTS.md)). For a change, run the test files that cover it:
+
 ```bash
-npm test          # node --test 'tests/*.test.mjs'
+node --test tests/watchers.test.mjs    # one file, for example
 ```
 
 The tests use saved fixtures and fake notifiers, so they don't need secrets and don't send alerts.
@@ -149,7 +152,7 @@ changed.
 
 The text lives in the separate private
 [docs-scout-archive repository](https://github.com/lovelaceaml-hub/docs-scout-archive), not
-in this automation repo. Google Drive mirrors it under `My Drive/Docs Scout/Text Archive/`.
+in this automation repo. Google Drive mirrors it under `My Drive/Automation/Docs Scout/Text Archive/`.
 Every Sunday refreshes every indexed page, updates the TOC, mirrors Drive, and commits the
 archive. A temporary source failure keeps the last verified page instead of deleting it.
 
@@ -164,7 +167,7 @@ beside-media transcript/OCR copies and the Drive-only media files.
 
 `npm run videos:queue` refreshes the priority list: Anthropic Academy first, OpenAI Academy
 second, then Supabase YouTube. Public videos download directly into
-`My Drive/Docs Scout/Media/`; every descendant and final target is checked against symlink
+`My Drive/Automation/Docs Scout/Media/`; every descendant and final target is checked against symlink
 and realpath escape, and large media never enters Git. Sunday attempts one public item at
 most, with bounded retry backoff. Transcripts use the same
 `mlx-whisper` large-v3 invocation and bundled ffmpeg as the live Personal Plaud pipeline,
