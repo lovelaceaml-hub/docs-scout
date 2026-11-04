@@ -22,7 +22,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { collectAll } from "../collector/main.mjs";
 import { renderFactSheet, renderFactSheetHtml } from "../collector/lib/factsheet.mjs";
 import {
@@ -31,7 +31,6 @@ import {
   pruneOldRuns,
   readCursor,
   readRunsSince,
-  saveFactsSidecar,
   stemFor,
   writeCursor,
 } from "../collector/lib/factsArchive.mjs";
@@ -43,6 +42,7 @@ import { notify, appendHeartbeat } from "../notify.mjs";
 import { runGuideUpdates } from "./guide-update.mjs";
 import { refreshTextArchive } from "../archive/refresh.mjs";
 import { loadConfig as loadProjectConfig, shadowMode } from "../collector/lib/config.mjs";
+import { persistRunFacts, runCli } from "./lib/jobRunner.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
@@ -164,22 +164,17 @@ export async function runWeekly({
       sourceRows = collected.sourceRows;
       failures = collected.failures;
       notes = collected.notes;
-      const stem = stemFor(now, "weekly");
-      fs.mkdirSync(path.join(dataDir, "facts"), { recursive: true });
-      fs.writeFileSync(
-        path.join(dataDir, "facts", `${stem}.txt`),
-        renderFactSheet({
-          facts: collected.facts,
-          sources: sourceRows,
-          failures,
-          notes,
-          mode: "weekly",
-          generatedAt: now,
-          maxBodyChars: config.factsheet?.maxBodyChars ?? 4000,
-        }),
-        "utf8",
-      );
-      saveFactsSidecar({ dataDir, stem, mode: "weekly", now, facts: collected.facts });
+      persistRunFacts({
+        dataDir,
+        stem: stemFor(now, "weekly"),
+        mode: "weekly",
+        now,
+        facts: collected.facts,
+        sourceRows,
+        failures,
+        notes,
+        config,
+      });
     }
     summary.failures = failures.length;
 
@@ -415,15 +410,6 @@ async function main(argv) {
   return exitCodeFor(summary);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-  main(process.argv.slice(2))
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((err) => {
-      process.stderr.write(`docs-scout weekly writer crashed: ${err?.stack || err}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, main, "docs-scout weekly writer");
 
 export const _internal = { longDate, saveCombinedSheet, compactSummary, exitCodeFor };
