@@ -199,7 +199,9 @@ export async function syncArchiveToDrive({
     "--whole-file",
     "--delete",
   ];
-  if (typeof maxDelete === "number" && maxDelete > 0) {
+  // An accepted shrink is a deliberate one-off: rsync's own delete limit would
+  // otherwise stop the very run that was meant to carry the removals across.
+  if (!acceptShrink && typeof maxDelete === "number" && maxDelete > 0) {
     rsyncArgs.push(`--max-delete=${maxDelete}`);
   }
   rsyncArgs.push(

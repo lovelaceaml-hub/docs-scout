@@ -239,3 +239,16 @@ test("with no expectRemote there is no remote check at all", async () => {
   assert.deepEqual(exec.calls[0].args, ["add", "--", "digests"]);
   assert.equal(exec.calls.some((c) => c.args.includes("get-url")), false);
 });
+
+test("githubSlug also reads ssh host aliases, ports, other ssh users and git://", () => {
+  assert.equal(githubSlug("git@github.com-work:Owner/Repo.git"), "owner/repo");
+  assert.equal(githubSlug("ssh://git@github.com:22/owner/repo.git"), "owner/repo");
+  assert.equal(githubSlug("ssh://git@ssh.github.com:443/owner/repo.git"), "owner/repo");
+  assert.equal(githubSlug("org-1@github.com:o/r.git"), "o/r");
+  assert.equal(githubSlug("git://github.com/o/r.git"), "o/r");
+  assert.equal(githubSlug("https://user:p@ss@github.com/o/r.git"), "o/r");
+  assert.equal(githubSlug("https://gitlab.com/o/r.git"), null);
+  assert.equal(githubSlug("https://github.com.evil.example/o/r.git"), null);
+  assert.equal(githubSlug("https://github.com-evil.example/o/r.git"), null);
+  assert.equal(githubSlug("ssh://git@github.com-evil.example/o/r.git"), null);
+});

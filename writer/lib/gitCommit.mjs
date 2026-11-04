@@ -40,7 +40,14 @@ function execFileP(execImpl, cmd, args, opts) {
  */
 export function githubSlug(remote) {
   const text = String(remote ?? "").trim();
-  const m = text.match(/^(?:https?:\/\/(?:[^@/]*@)?|ssh:\/\/(?:[^@/]*@)?|git@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
+  // URL forms name the real host (github.com or ssh.github.com, optional port).
+  // Only the scp-like ssh form (user@host:owner/repo) may use an ssh config
+  // alias such as github.com-work, because that name never reaches DNS.
+  const patterns = [
+    /^(?:https?|git|ssh):\/\/(?:[^/]*@)?(?:ssh\.)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+    /^(?:[\w.-]+@)?(?:ssh\.)?github\.com(?:-[\w.-]+)?:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  ];
+  const m = patterns.map((re) => text.match(re)).find(Boolean);
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
 }
 
