@@ -46,7 +46,16 @@ test("driveAvailable checks the PARENT, because an unmounted path just looks emp
 });
 
 test("fallback Drive folder points to Automation/Docs Scout", () => {
-  assert.match(defaultDriveFolder(), /My Drive[\\/]Automation[\\/]Docs Scout$/);
+  const savedHome = process.env.HOME;
+  const home = tmpDir();
+  try {
+    process.env.HOME = home;
+    fs.mkdirSync(path.join(home, "Library", "CloudStorage", "GoogleDrive-someone@example.com"), { recursive: true });
+    assert.match(defaultDriveFolder(), /My Drive[\\/]Automation[\\/]Docs Scout$/);
+  } finally {
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
+  }
 });
 
 test("each brief becomes one dated Word file named after the brief", async () => {
@@ -134,4 +143,41 @@ test("git is never allowed to sit waiting for a password", async () => {
   await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", execImpl: exec });
   assert.equal(exec.calls[0].opts.env.GIT_TERMINAL_PROMPT, "0");
   assert.ok(exec.calls[0].opts.timeout > 0);
+});
+
+test("the commit is limited to the named paths, so anything else staged is left out", async () => {
+  const exec = fakeExec([{}, { stdout: "digests/2026-08-02-ai-tools.md\n" }, {}, {}]);
+  await commitAndPush({ cwd: "/repo", paths: ["digests"], message: "m", execImpl: exec });
+  assert.deepEqual(exec.calls[1].args, ["diff", "--cached", "--name-only", "--", "digests"]);
+  assert.deepEqual(exec.calls[2].args, ["commit", "-m", "m", "--", "digests"]);
+});
+
+test("the default Drive folder is found from the one GoogleDrive mount, never hard-coded", () => {
+  const savedHome = process.env.HOME;
+  const home = tmpDir();
+  try {
+    process.env.HOME = home;
+    const cloud = path.join(home, "Library", "CloudStorage");
+    assert.equal(defaultDriveFolder(), null, "no CloudStorage folder at all");
+    fs.mkdirSync(path.join(cloud, "GoogleDrive-someone@example.com", "My Drive"), { recursive: true });
+    assert.equal(defaultDriveFolder(), path.join(cloud, "GoogleDrive-someone@example.com", "My Drive", "Automation", "Docs Scout"));
+    fs.mkdirSync(path.join(cloud, "GoogleDrive-other@example.com"), { recursive: true });
+    assert.equal(defaultDriveFolder(), null, "two mounts is ambiguous, so no guess");
+    assert.equal(driveAvailable(null), false);
+  } finally {
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
+  }
+});
+
+test("with no Drive folder known, the Word copies are skipped without throwing", async () => {
+  const notes = [];
+  const result = await copyBriefsToDrive({
+    briefs: [{ id: "ai-tools", title: "AI Tools Brief", markdownFile: "/tmp/x.md" }],
+    folder: null,
+    datePrefix: "2026-08-02",
+    log: (m) => notes.push(m),
+  });
+  assert.equal(result.available, false);
+  assert.match(notes.join(" "), /the markdown still shipped/);
 });

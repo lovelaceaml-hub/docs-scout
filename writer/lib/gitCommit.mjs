@@ -37,7 +37,7 @@ function execFileP(execImpl, cmd, args, opts) {
  *
  * @param {object} input
  * @param {string} input.cwd
- * @param {string[]} input.paths     repo-relative, staged individually
+ * @param {string[]} input.paths     repo-relative, staged individually and committed alone
  * @param {string} input.message
  * @param {boolean} [input.push]
  * @returns {Promise<{committed:boolean, pushed:boolean, nothingToCommit:boolean, error:string|null}>}
@@ -65,14 +65,16 @@ export async function commitAndPush({
     return result;
   }
 
-  const staged = await execFileP(execImpl, git, ["diff", "--cached", "--name-only"], opts);
+  // Limit both the check and the commit to the named paths. A bare `git commit`
+  // would also commit anything another process had already staged.
+  const staged = await execFileP(execImpl, git, ["diff", "--cached", "--name-only", "--", ...paths], opts);
   if (!staged.stdout.trim()) {
     result.nothingToCommit = true;
     log("commit: nothing changed — no commit made");
     return result;
   }
 
-  const commit = await execFileP(execImpl, git, ["commit", "-m", message], opts);
+  const commit = await execFileP(execImpl, git, ["commit", "-m", message, "--", ...paths], opts);
   if (commit.error) {
     result.error = `git commit failed: ${String(commit.stderr || commit.stdout || commit.error.message).trim().slice(0, 300)}`;
     log(`commit: ${result.error}`);

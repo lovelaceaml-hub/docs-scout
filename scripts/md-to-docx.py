@@ -24,10 +24,19 @@ from docx.oxml import OxmlElement
 from docx.shared import Pt, RGBColor
 
 # **bold** | *italic* or _italic_ | `code` | [text](url)
+# Underscore emphasis needs a non-word character (or line edge) on both outer
+# sides, so identifiers such as CLAUDE_CODE_OAUTH_TOKEN keep their underscores.
 INLINE = re.compile(
-    r"(\*\*.+?\*\*|(?<!\*)\*[^*\n]+?\*(?!\*)|_[^_\n]+?_|`[^`\n]+?`|\[[^\]\n]+?\]\([^)\s]+?\))"
+    r"(\*\*.+?\*\*|(?<!\*)\*[^*\n]+?\*(?!\*)|(?<!\w)_[^_\n]+?_(?!\w)|`[^`\n]+?`|\[[^\]\n]+?\]\([^)\s]+?\))"
 )
 LINK = re.compile(r"^\[([^\]]+)\]\(([^)\s]+)\)$")
+# A line is italic as a whole only when it is one *...* span with no other asterisk inside.
+WHOLLY_ITALIC = re.compile(r"^\*([^*\n]+)\*$")
+
+
+def is_wholly_italic(line):
+    """True for '*text*' but not for '*Note:* see *this*'."""
+    return WHOLLY_ITALIC.match(line) is not None
 
 
 def add_hyperlink(paragraph, text, url):
@@ -127,7 +136,7 @@ def build(markdown, out_path, title):
             continue
 
         para = doc.add_paragraph()
-        wholly_italic = line.startswith("*") and line.endswith("*") and not line.startswith("**")
+        wholly_italic = is_wholly_italic(line)
         write_inline(para, line[1:-1] if wholly_italic else line, italic=wholly_italic)
 
     doc.core_properties.title = title

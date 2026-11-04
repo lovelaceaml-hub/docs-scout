@@ -23,8 +23,9 @@
  *
  * Codex is `--ephemeral --ignore-user-config --ignore-rules`, reads its real
  * answer from `--output-last-message` (its stdout is a banner + echoed prompt
- * + a token count, not the answer). Subscription is exhausted until 4 Aug
- * 2026 — every caller in this project must tolerate codex failing forever;
+ * + a token count, not the answer). The Codex subscription has hit its usage
+ * limit before (it was exhausted for a period in 2026, until 4 Aug), so every
+ * caller in this project must tolerate codex failing;
  * nothing in the daily/weekly critical path depends on it (see Model-per-stage
  * in the plan: triage and alerts are both Claude).
  */
@@ -312,9 +313,9 @@ export async function runClaude(prompt, { model = "sonnet", timeoutMs = 120000 }
 /**
  * Headless Codex, sandboxed read-only. Pass `outputSchemaFile` to enforce a
  * JSON Schema on the reply via `--output-schema` (real, CLI-side validation —
- * the strongest of the three providers' structured-output support). No
- * caller in this section uses that yet; it exists here for the guide/course
- * work in later sections, and the flag ordering matches the plan exactly.
+ * the strongest of the three providers' structured-output support).
+ * scripts/build-guide.mjs passes it for the Codex map step of the guide build,
+ * and the flag ordering matches the plan exactly.
  */
 /**
  * DOCS_SCOUT_PROVIDERS (comma list, e.g. "claude") limits which CLIs may run.
@@ -330,7 +331,7 @@ function requireProvider(name) {
   if (!providerAllowed(name)) throw new AiError(name, `${name} is not enabled here (DOCS_SCOUT_PROVIDERS=${process.env.DOCS_SCOUT_PROVIDERS})`);
 }
 
-export async function runCodex(prompt, { model = "gpt-5.6-sol", timeoutMs = 120000, outputSchemaFile = null } = {}) {
+export async function runCodex(prompt, { model = "gpt-5.6-terra", timeoutMs = 120000, outputSchemaFile = null } = {}) {
   requireProvider("codex");
   validateModel("codex", model);
   const bin = requireCli("codex");
