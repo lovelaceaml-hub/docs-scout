@@ -27,6 +27,10 @@ permissions:
   contents: write
 
 env:
+  # Same clock as the Mac, so "(alerted Tue)" labels and guide dates match it.
+  TZ: America/Los_Angeles
+  # Pinned so a new CLI release cannot change triage without a commit. Bump on purpose.
+  CLAUDE_CODE_VERSION: "2.1.305"
   DOCS_SCOUT_PROFILE: ci
   DOCS_SCOUT_MODE: ${{ inputs.mode || vars.SCOUT_MODE || 'shadow' }}
   DOCS_SCOUT_PROVIDERS: claude
@@ -45,8 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -74,7 +78,7 @@ jobs:
 
       - name: Check out docs-scout-archive (live only, needs ARCHIVE_PUSH_TOKEN)
         if: env.DOCS_SCOUT_MODE == 'live' && env.HAS_ARCHIVE_TOKEN == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: lovelaceaml-hub/docs-scout-archive
           token: ${{ secrets.ARCHIVE_PUSH_TOKEN }}
@@ -86,7 +90,7 @@ jobs:
 
       - name: Install the Claude Code CLI
         run: |
-          npm install -g @anthropic-ai/claude-code
+          npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
           echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
 
       - name: Focused JavaScript syntax check

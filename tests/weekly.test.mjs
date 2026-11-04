@@ -424,3 +424,12 @@ test("the end-of-run log line drops the archive's page lists, manifest and TOC b
   assert.equal(summary.archive.pulls.length, 1, "the in-memory summary is not mutated");
   assert.equal(weeklyInternal.compactSummary({ factCount: 0, archive: null }).archive, null);
 });
+
+test("the weekly exit code is non-zero when the briefs could not be committed or pushed", () => {
+  const { exitCodeFor } = weeklyInternal;
+  assert.equal(exitCodeFor({ error: null, commit: { committed: true, pushed: true } }), 0);
+  assert.equal(exitCodeFor({ error: null, commit: { nothingToCommit: true } }), 0);
+  assert.equal(exitCodeFor({ error: null, commit: null }), 0);
+  assert.equal(exitCodeFor({ error: null, commit: { error: "git push failed: rejected" } }), 1);
+  assert.equal(exitCodeFor({ error: "crashed", commit: null }), 1);
+});
