@@ -1,3 +1,5 @@
+# Full suites run only on manual dispatch with explicit approval for this run.
+# Automatic runs retain focused checks; a generic release request is not full-suite approval.
 name: Weekly briefs (cloud)
 
 # The Mac job runs Sundays at 08:40 Pacific. 15:40 UTC is 08:40 PDT and 07:40 PST.
@@ -7,6 +9,10 @@ on:
     - cron: "40 15 * * 0"
   workflow_dispatch:
     inputs:
+      full_suite_approved:
+        description: "Anthony explicitly requested or just approved the full suite for this run"
+        type: boolean
+        default: false
       mode:
         description: "shadow (briefs to ci/digests, no pings, no guide or archive writes) or live"
         type: choice
@@ -79,7 +85,10 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           echo "DOCS_SCOUT_EXTRA_BIN=$(npm prefix -g)/bin" >> "$GITHUB_ENV"
 
+      - name: Focused JavaScript syntax check
+        run: node --check writer/weekly.mjs
       - name: Tests
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         run: npm test
 
       - name: Weekly run (${{ env.DOCS_SCOUT_MODE }})
@@ -102,3 +111,17 @@ jobs:
       - name: Beat (result)
         if: always()
         run: node scripts/ops-beat.mjs --job docs-scout-weekly --outcome "${{ steps.run.outcome || job.status }}" --heartbeats "$DOCS_SCOUT_HEARTBEATS_FILE" --started "${STARTED:-0}"
+
+      - name: Report testing scope (authorization is not a pass)
+        if: always()
+        env:
+          FULL_SUITE_APPROVED: ${{ github.event_name == 'workflow_dispatch' && inputs.full_suite_approved }}
+        run: |
+          if [ "$FULL_SUITE_APPROVED" = "true" ]; then
+            echo "### Full-suite mode explicitly authorized" >> "$GITHUB_STEP_SUMMARY"
+            echo "Authorization is not a pass: inspect every suite step's outcome. Skipped or failed suites are not passes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Focused checks only: full suites NOT RUN" >> "$GITHUB_STEP_SUMMARY"
+            echo "A successful job does not indicate a full-suite pass. Full suites require Anthony's explicit request or immediate approval for this run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
