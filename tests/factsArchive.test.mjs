@@ -182,3 +182,20 @@ test("old fact files are pruned, and nothing else in the folder is touched", () 
 test("pruning a folder that is not there is not an error", () => {
   assert.equal(pruneOldRuns({ dataDir: path.join(tmpDir(), "nope") }), 0);
 });
+
+test("a corrupt .json sidecar falls back to the run's .txt sheet instead of dropping the run", () => {
+  const dir = tmpDir();
+  const now = "2026-07-30T08:20:00.000Z";
+  const stem = stemFor(now, "daily");
+  fs.mkdirSync(path.join(dir, "facts"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "facts", `${stem}.json`), "{ not json", "utf8");
+  fs.writeFileSync(
+    path.join(dir, "facts", `${stem}.txt`),
+    renderFactSheet({ facts: [fact()], sources: [], failures: [], generatedAt: now }),
+    "utf8",
+  );
+  const runs = readRunsSince({ dataDir: dir, since: null });
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].facts.length, 1);
+  assert.equal(runs[0].legacy, true);
+});

@@ -388,3 +388,16 @@ test("--dry-run leaves seen-state and every other file untouched, and the real r
   const sunday = mergeRuns(readRunsSince({ dataDir, since: "2026-09-28T00:00:00.000Z" }));
   assert.deepEqual(sunday.map((f) => f.key), ["new-1"]);
 });
+
+test("two items with the same key in one run become one fact, and the first one wins", async () => {
+  const dataDir = tmpDataDir();
+  const first = { key: "shared-post", title: "First copy", url: "https://example.com/a", text: "first" };
+  const second = { key: "shared-post", title: "Second copy", url: "https://example.com/b", text: "second" };
+  const { facts } = await collectAll({
+    config: stubConfig,
+    mode: "daily",
+    dataDir,
+    loadSource: async () => stubSource([first, newItem, second]),
+  });
+  assert.deepEqual(facts.map((f) => f.title), ["First copy", "New today"]);
+});

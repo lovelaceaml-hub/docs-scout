@@ -170,8 +170,13 @@ export async function collectAll({
       const seenCount = Number.isFinite(result?.seenCount) ? result.seenCount : items.length;
 
       // The runner owns dedupe, never the adapter — see sources/INTERFACE.md rule 3.
-      const fresh = items.filter((item) => ledger.isNew(sid, item.key));
-      for (const item of fresh) {
+      // Checked and recorded one item at a time, so a key repeated inside this
+      // one run is kept once (first one wins) rather than becoming two facts.
+      const fresh = [];
+      for (const item of items) {
+        if (!ledger.isNew(sid, item.key)) continue;
+        ledger.record(sid, item.key, now);
+        fresh.push(item);
         facts.push({
           source: sid,
           brief: item.brief || mod.brief,
@@ -186,7 +191,6 @@ export async function collectAll({
           // onto the fact sheet, so this changes nothing about Sections 1–2.
           key: item.key || null,
         });
-        ledger.record(sid, item.key, now);
       }
 
       // Recording a fact as seen is only safe once it has been saved somewhere
