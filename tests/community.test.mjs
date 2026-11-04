@@ -548,3 +548,25 @@ test("GraphQL strings are escaped, so a repo name can never break out of the que
   assert.equal(gqlString('a"b'), '"a\\"b"');
   assert.equal(gqlString(null), '""');
 });
+
+test("an awesome list past the per-run cap keeps the overflow for the next run, even with the README unchanged", async () => {
+  const cfg = { maxPerList: 2, lists: [{ repo: "o/list", label: "the list" }] };
+  const original = read("awesome-readme.md");
+  const added = ["alpha", "bravo", "charlie", "delta"]
+    .map((n) => `- [${n}](https://github.com/example/${n}) - Arrived this week.`)
+    .join("\n");
+  const grown = `${original}\n${added}\n`;
+  const reply = (content, sha) => async () => ({ sha, encoding: "base64", content: Buffer.from(content).toString("base64") });
+  const state = {};
+
+  await awesome.collect(ghCtx(cfg, { state, api: reply(original, "sha1") }));
+
+  const first = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.deepEqual(first.items.map((i) => i.title), ["the list: alpha", "the list: bravo"]);
+
+  const second = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.deepEqual(second.items.map((i) => i.title), ["the list: charlie", "the list: delta"]);
+
+  const third = await awesome.collect(ghCtx(cfg, { state, api: reply(grown, "sha2") }));
+  assert.equal(third.items.length, 0);
+});

@@ -114,6 +114,12 @@ export async function collect(ctx) {
     const kept = appeared.slice(0, cap);
     if (appeared.length > kept.length) {
       notes.push(`${site.id}: ${appeared.length} new posts, reading the first ${kept.length}`);
+      // diffCatalog has already recorded every new link as known. The ones past
+      // the cap were not read, so forget them: the next run sees them as new.
+      for (const entry of appeared.slice(cap)) delete siteState.entries[entry.url];
+      // A 304 next run would hide them, so the validators go and the page is read again.
+      siteState.etag = null;
+      siteState.lastModified = null;
     }
 
     for (const entry of kept) {

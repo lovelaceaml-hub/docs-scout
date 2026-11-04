@@ -159,8 +159,18 @@ export async function collect(ctx) {
     const seeded = Boolean(listState.seeded);
     const fresh = keys.filter(([k]) => !known.has(k));
 
-    listState.sha = meta.sha;
-    listState.entries = keys.map(([k]) => k);
+    // Only what this run reports is recorded as seen. Entries past the cap stay
+    // unseen, so the next run reports them.
+    const { kept, dropped } = seeded
+      ? capPerGroup(fresh, () => repo, list.maxPerList ?? cap)
+      : { kept: [], dropped: 0 };
+    const reported = new Set(kept.map(([k]) => k));
+    const deferred = new Set(seeded ? fresh.map(([k]) => k).filter((k) => !reported.has(k)) : []);
+
+    listState.entries = keys.map(([k]) => k).filter((k) => !deferred.has(k));
+    // While anything is deferred, the sha stays at its old value: the sha gate
+    // would otherwise skip this README next run and the overflow would never come.
+    if (deferred.size === 0) listState.sha = meta.sha;
 
     if (!seeded) {
       listState.seeded = true;
@@ -173,7 +183,6 @@ export async function collect(ctx) {
       continue;
     }
 
-    const { kept, dropped } = capPerGroup(fresh, () => repo, list.maxPerList ?? cap);
     if (dropped > 0) notes.push(`${repo}: ${fresh.length} new entries, showing the first ${kept.length}`);
 
     for (const [, e] of kept) {

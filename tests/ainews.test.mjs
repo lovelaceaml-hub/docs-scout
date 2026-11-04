@@ -435,3 +435,54 @@ test("every configured AI-news source has an adapter file, and vice versa", () =
     assert.ok(f in config.sources, `${f}.mjs exists but no config entry runs it`);
   }
 });
+
+test("a news listing past the per-run cap leaves the overflow unseen, so the next run reports it", async () => {
+  const cfg = { sites: [{ ...PAGES_CFG.sites[0], maxPerRun: 2 }] };
+  const listingWith = (slugs) =>
+    `<html><head><title>News</title></head><body>${slugs.map((s) => `<a href="/news/${s}">Post ${s}</a>`).join("")}</body></html>`;
+  const article = { body: read("news-article.html"), contentType: "text/html" };
+  const responses = (slugs) => ({
+    "https://example.test/news": { body: listingWith(slugs), contentType: "text/html" },
+    ...Object.fromEntries(slugs.map((s) => [`https://example.test/news/${s}`, article])),
+  });
+  const grown = ["base-post", "post-a", "post-b", "post-c", "post-d"];
+  const state = {};
+
+  const seeded = await pagesSrc.collect(ctxFor(cfg, responses(["base-post"]), { state }));
+  assert.equal(seeded.items.length, 0);
+
+  const first = await pagesSrc.collect(ctxFor(cfg, responses(grown), { state }));
+  assert.deepEqual(first.items.map((i) => i.url), ["https://example.test/news/post-a", "https://example.test/news/post-b"]);
+  assert.ok(first.notes.some((n) => /4 new posts, reading the first 2/.test(n)));
+
+  const second = await pagesSrc.collect(ctxFor(cfg, responses(grown), { state }));
+  assert.deepEqual(second.items.map((i) => i.url), ["https://example.test/news/post-c", "https://example.test/news/post-d"]);
+
+  const third = await pagesSrc.collect(ctxFor(cfg, responses(grown), { state }));
+  assert.equal(third.items.length, 0);
+});
+
+test("a release-notes page past the per-run cap reports the overflow on the next run", async () => {
+  const cfg = { ...RN_CFG, maxPerPage: 2 };
+  const url = RN_CFG.pages[0].url;
+  const intro = "# Release notes\n\nEvery change we ship is written down here, newest first.\n\n";
+  const entry = (day) => `### July ${day}, 2026\n\nWe shipped a change on July ${day}, 2026.\n`;
+  const seedBody = intro + entry(1);
+  const grownBody = intro + [25, 20, 15, 10, 1].map(entry).join("\n");
+  const state = {};
+
+  const seeded = await releaseNotes.collect(
+    ctxFor(cfg, { [url]: { body: seedBody, contentType: "text/markdown" } }, { state }),
+  );
+  assert.equal(seeded.items.length, 0);
+
+  const page = { [url]: { body: grownBody, contentType: "text/markdown" } };
+  const first = await releaseNotes.collect(ctxFor(cfg, page, { state }));
+  assert.deepEqual(first.items.map((i) => i.key), ["release-notes:notes:2026-07-25", "release-notes:notes:2026-07-20"]);
+
+  const second = await releaseNotes.collect(ctxFor(cfg, page, { state }));
+  assert.deepEqual(second.items.map((i) => i.key), ["release-notes:notes:2026-07-15", "release-notes:notes:2026-07-10"]);
+
+  const third = await releaseNotes.collect(ctxFor(cfg, page, { state }));
+  assert.equal(third.items.length, 0);
+});

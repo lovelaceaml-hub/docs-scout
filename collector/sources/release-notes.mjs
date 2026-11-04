@@ -105,13 +105,23 @@ export async function collect(ctx) {
       else if (known[e.date] !== e.hash) fresh.push({ ...e, revised: true });
     }
 
-    // State keeps every date, so history cannot re-announce itself; only the
-    // window decides what is worth telling Anthony about.
-    const nextState = {};
-    for (const e of entries) nextState[e.date] = e.hash;
-    pageState.entries = { ...known, ...nextState };
-
     const seeded = Boolean(pageState.seeded);
+    const recent = fresh.filter((e) => e.date >= cutoff);
+
+    // State keeps every date, so history cannot re-announce itself; only the
+    // window decides what is worth telling Anthony about. The exception is an
+    // entry past the per-run cap: it was not reported, so it is not recorded
+    // as seen (a revised one keeps its old hash) and the next run reports it.
+    const deferred = new Set(seeded ? recent.slice(maxPerPage).map((e) => e.date) : []);
+    const nextState = {};
+    for (const e of entries) if (!deferred.has(e.date)) nextState[e.date] = e.hash;
+    pageState.entries = { ...known, ...nextState };
+    if (deferred.size > 0) {
+      // A 304 next run would hide the deferred entries, so the validators go.
+      pageState.etag = null;
+      pageState.lastModified = null;
+    }
+
     if (!seeded) {
       pageState.seeded = true;
       notes.push(`${page.id}: first look — ${entries.length} dated entries recorded silently`);
@@ -127,7 +137,6 @@ export async function collect(ctx) {
       notes.push(`${page.id}: changes on every poll; muting it after this one`);
     }
 
-    const recent = fresh.filter((e) => e.date >= cutoff);
     if (fresh.length > recent.length) {
       notes.push(`${page.id}: ${fresh.length - recent.length} entry(ies) older than ${windowDays} days ignored`);
     }
