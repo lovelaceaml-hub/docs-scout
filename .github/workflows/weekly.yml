@@ -38,6 +38,10 @@ env:
 
 jobs:
   weekly:
+    # The timed run is off until Anthony turns it on: set the repository variable
+    # SCOUT_SCHEDULE to "on" (Settings, Secrets and variables, Actions, Variables).
+    # Until then the cron fires but the job is skipped, and manual runs work as before.
+    if: github.event_name != 'schedule' || vars.SCOUT_SCHEDULE == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
