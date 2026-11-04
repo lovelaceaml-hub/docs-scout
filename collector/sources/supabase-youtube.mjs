@@ -24,6 +24,7 @@
  * yt-dlp (the CI profile), the feed's own error is thrown as before.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { execFile } from "node:child_process";
 import { tagBlocks, firstText } from "../lib/xml.mjs";
 import { toIso } from "../lib/feeds.mjs";
@@ -39,6 +40,20 @@ const FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=UCNTVzV1InxHV-
 
 const DEFAULT_YTDLP = "/Library/Frameworks/Python.framework/Versions/3.13/bin/yt-dlp";
 const DENO = "/opt/homebrew/bin/deno";
+
+// The Mac paths above win whenever they exist, so the Mac runs exactly as
+// before. Off the Mac (a Linux GitHub Actions runner) the same tool is looked
+// up on PATH instead, so the feed fallback can work there once yt-dlp is
+// installed. Returns null when the tool is nowhere to be found.
+function resolveTool(preferred, name, env = process.env, exists = fs.existsSync) {
+  if (preferred && exists(preferred)) return preferred;
+  for (const dir of String(env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, name);
+    if (exists(candidate)) return candidate;
+  }
+  return null;
+}
 
 function runYtDlp(bin, args) {
   return new Promise((resolve, reject) => {
@@ -66,13 +81,14 @@ function clip(text, maxChars) {
 async function collectViaYtDlp(ctx, feedUrl, feedError) {
   const channelId = channelIdOf(feedUrl);
   const media = ctx.config?.archive?.media || {};
-  const bin = media.ytDlp || DEFAULT_YTDLP;
+  const bin = resolveTool(media.ytDlp || DEFAULT_YTDLP, "yt-dlp");
   const run = ctx.ytDlp || ((args) => runYtDlp(bin, args));
-  if (!channelId || (!ctx.ytDlp && !fs.existsSync(bin))) throw feedError;
+  if (!channelId || (!ctx.ytDlp && !bin)) throw feedError;
 
   const max = ctx.cfg.maxItems ?? 15;
   const maxChars = ctx.cfg.maxTextChars ?? 3000;
-  const jsRuntime = media.jsRuntimes || (!ctx.ytDlp && fs.existsSync(DENO) ? `deno:${DENO}` : "");
+  const deno = ctx.ytDlp ? null : resolveTool(DENO, "deno");
+  const jsRuntime = media.jsRuntimes || (deno ? `deno:${deno}` : "");
   const runtime = jsRuntime ? ["--js-runtimes", jsRuntime] : [];
   const listing = JSON.parse(
     await run(["--flat-playlist", "-J", "--playlist-end", String(max), ...runtime, `https://www.youtube.com/channel/${channelId}/videos`]),
@@ -160,3 +176,5 @@ export async function collect(ctx) {
     notes: skipped > 0 ? [`${skipped} entr(ies) had no video id or title and were skipped`] : [],
   };
 }
+
+export const _internal = { resolveTool };

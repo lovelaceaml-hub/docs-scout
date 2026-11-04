@@ -320,7 +320,10 @@ export async function run(argv = []) {
 
   // A run where every source died is a failed run, and the exit code must say so
   // — that is what the launchd wrapper and the Watchman read.
-  if (failures.length > 0 && failures.length === sourceRows.length) return 1;
+  // A source that failed to load is in failures but has no row, so count both.
+  const rowIds = new Set(sourceRows.map((r) => r.id));
+  const loadFailures = failures.filter((f) => !rowIds.has(f.id)).length;
+  if (failures.length > 0 && failures.length === sourceRows.length + loadFailures) return 1;
   return 0;
 }
 

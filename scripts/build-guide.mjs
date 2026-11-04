@@ -34,7 +34,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import os from "node:os";
 import { loadCorpus } from "../archive/pull-docs.mjs";
 import { runClaude, runCodex, runAntigravity, runStructured } from "../writer/ai.mjs";
@@ -1303,7 +1303,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   main().then((code) => {
     process.exitCode = code;
   });

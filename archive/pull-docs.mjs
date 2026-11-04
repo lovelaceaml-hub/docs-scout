@@ -38,7 +38,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { fetchText, contentHash } from "../collector/lib/http.mjs";
 import { parseLlmsIndex, selectPages } from "../collector/lib/docsindex.mjs";
 import { normalise, looksMissing } from "../collector/lib/mdpage.mjs";
@@ -465,7 +465,7 @@ function say(msg) {
 
 // Section 1's trap: process.exit() truncates a large stdout write. Set the code
 // and let Node exit on its own.
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   main().then((code) => {
     process.exitCode = code;
   });

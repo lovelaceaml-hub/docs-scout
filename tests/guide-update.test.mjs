@@ -86,3 +86,23 @@ test("a dry run previews the update but consumes nothing and does not touch guid
   assert.match(fs.readFileSync(inboxPaths(dataDir).pending, "utf8"), /v-1/);
   assert.ok(fs.existsSync(path.join(dataDir, "guide-preview", "vercel.md")));
 });
+
+test("if a later guide fails to write, every guide and its .map.json go back to the original", async () => {
+  const { root, dataDir, guideFile, original } = fixture();
+  const guides = path.join(root, "guides");
+  const supabaseMd = original.replace("Vercel", "Supabase");
+  fs.writeFileSync(path.join(guides, "supabase.md"), supabaseMd);
+  fs.writeFileSync(path.join(guides, "supabase.map.json"), `${JSON.stringify(buildMap({ product: "supabase", label: "Supabase", guidePath: "guides/supabase.md", markdown: supabaseMd }), null, 2)}\n`);
+  const vercelMap = path.join(guides, "vercel.map.json");
+  const mapBefore = fs.readFileSync(vercelMap, "utf8");
+  // The second guide's temp file is a folder, so writing it fails after Vercel's guide and map were written.
+  fs.mkdirSync(path.join(guides, `supabase.md.tmp-${process.pid}`));
+  const supabaseItem = { ...item("s-1"), fact: { ...item("s-1").fact, area: "supabase" } };
+  fs.mkdirSync(inboxPaths(dataDir).dir, { recursive: true });
+  fs.writeFileSync(inboxPaths(dataDir).pending, `${JSON.stringify(item())}\n${JSON.stringify(supabaseItem)}\n`);
+  const result = await runGuideUpdates({ root, dataDir, now: "2026-08-03T08:40:00.000Z", runModel: async () => "1|recently-noted" });
+  assert.ok(result.error, "the write failure is reported");
+  assert.equal(fs.readFileSync(guideFile, "utf8"), original);
+  assert.equal(fs.readFileSync(vercelMap, "utf8"), mapBefore, "the map is restored with its guide");
+  assert.equal(result.processed, 0);
+});
