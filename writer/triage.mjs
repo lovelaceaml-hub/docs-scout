@@ -13,12 +13,10 @@
  */
 import { runClaude } from "./ai.mjs";
 import { PROFILE_CARD, criteriaList } from "./lib/criteria.mjs";
+import { clean } from "./lib/text.mjs";
 
 const VALID_TIERS = new Set(["MAJOR", "OFFICIAL", "COMMUNITY", "SKIP"]);
 
-function clean(s) {
-  return String(s ?? "").replace(/\s+/g, " ").trim();
-}
 
 function factBlock(fact, n) {
   const meta = [`[${n}] area=${fact.area || "?"}`, `tier=${fact.tier || "official"}`, `source=${fact.source}`];

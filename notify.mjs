@@ -30,6 +30,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileP as execFileSharedP } from "./writer/lib/exec.mjs";
 
 const HOME = os.homedir();
 const DEFAULT_NOTIFY_CONFIG = fileURLToPath(new URL("./config/notify.json", import.meta.url));
@@ -46,15 +47,7 @@ function stderrWarn(message) {
 }
 
 function execFileP(execImpl, cmd, args) {
-  return new Promise((resolve) => {
-    try {
-      execImpl(cmd, args, { timeout: 20000 }, (error, stdout, stderr) => {
-        resolve({ error, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
-      });
-    } catch (error) {
-      resolve({ error, stdout: "", stderr: String(error?.message || error) });
-    }
-  });
+  return execFileSharedP(execImpl, cmd, args, { timeout: 20000 });
 }
 
 /**

@@ -19,6 +19,7 @@
  */
 import { ghGraphQL, gqlString, GhError } from "../lib/gh.mjs";
 import { passesTraction, capPerGroup, describeTraction, sinceUnix } from "../lib/traction.mjs";
+import { clip as clipText } from "../lib/text.mjs";
 
 export const id = "github-discussions";
 export const title = "GitHub discussions";
@@ -49,9 +50,10 @@ export function buildQuery(owner, name, first) {
 }`;
 }
 
+const TRUNCATED = "\n…(truncated)";
+
 function clip(text, max) {
-  const s = String(text ?? "").trim();
-  return s.length > max ? `${s.slice(0, max)}\n…(truncated)` : s;
+  return clipText(String(text ?? "").trim(), max, TRUNCATED);
 }
 
 export async function collect(ctx) {

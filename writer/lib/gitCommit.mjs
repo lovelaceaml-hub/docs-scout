@@ -33,6 +33,25 @@ function execFileP(execImpl, cmd, args, opts) {
 }
 
 /**
+ * "owner/repo" for a GitHub remote, or null if it is not one. Accepts https
+ * (with or without .git, with or without credentials in the URL) and ssh
+ * (git@github.com:owner/repo.git) forms. The result is lower case, so compare
+ * case-insensitively. Credentials are never part of the result.
+ */
+export function githubSlug(remote) {
+  const text = String(remote ?? "").trim();
+  // URL forms name the real host (github.com or ssh.github.com, optional port).
+  // Only the scp-like ssh form (user@host:owner/repo) may use an ssh config
+  // alias such as github.com-work, because that name never reaches DNS.
+  const patterns = [
+    /^(?:https?|git|ssh):\/\/(?:[^/]*@)?(?:ssh\.)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+    /^(?:[\w.-]+@)?(?:ssh\.)?github\.com(?:-[\w.-]+)?:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  ];
+  const m = patterns.map((re) => text.match(re)).find(Boolean);
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+}
+
+/**
  * Stage the given paths, commit if anything changed, push.
  *
  * @param {object} input
@@ -40,6 +59,7 @@ function execFileP(execImpl, cmd, args, opts) {
  * @param {string[]} input.paths     repo-relative, staged individually and committed alone
  * @param {string} input.message
  * @param {boolean} [input.push]
+ * @param {string|null} [input.expectRemote]  "owner/repo"; when set, origin must match it before anything is added
  * @returns {Promise<{committed:boolean, pushed:boolean, nothingToCommit:boolean, error:string|null}>}
  */
 export async function commitAndPush({
@@ -47,6 +67,7 @@ export async function commitAndPush({
   paths,
   message,
   push = true,
+  expectRemote = null,
   git = GIT,
   execImpl = execFileCb,
   log = () => {},
@@ -57,6 +78,23 @@ export async function commitAndPush({
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/usr/bin/true" },
   };
   const result = { committed: false, pushed: false, nothingToCommit: false, error: null };
+
+  // Check the folder really is the expected checkout before touching its index.
+  // Messages never include the remote URL, since it may carry credentials.
+  if (expectRemote !== null && expectRemote !== undefined) {
+    const wanted = String(expectRemote).trim().toLowerCase();
+    const origin = await execFileP(execImpl, git, ["remote", "get-url", "origin"], opts);
+    if (origin.error) {
+      result.error = "archive remote check failed: could not read the origin remote, nothing was added or committed";
+      log(`commit: ${result.error}`);
+      return result;
+    }
+    if (!wanted || githubSlug(origin.stdout) !== wanted) {
+      result.error = `archive remote check failed: the remote does not match the expected repo ${wanted || "(none given)"}, nothing was added or committed`;
+      log(`commit: ${result.error}`);
+      return result;
+    }
+  }
 
   const add = await execFileP(execImpl, git, ["add", "--", ...paths], opts);
   if (add.error) {

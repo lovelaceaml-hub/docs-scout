@@ -24,42 +24,27 @@
  * notification, no heartbeat. It once marked the day's facts as seen without
  * saving them, which quietly dropped them from that week's Sunday briefs.
  */
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { collectAll } from "../collector/main.mjs";
-import { renderFactSheet } from "../collector/lib/factsheet.mjs";
 import { triage } from "./triage.mjs";
 import { doubleGate, writeAlertProse, alertKey } from "./alert.mjs";
 import { alertsLedger } from "./lib/alertsLedger.mjs";
-import { saveFactsSidecar, stemFor } from "../collector/lib/factsArchive.mjs";
+import { stemFor } from "../collector/lib/factsArchive.mjs";
 import { notify, appendHeartbeat } from "../notify.mjs";
 import { queuePracticeItems } from "./guide-update.mjs";
 import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
+import { persistRunFacts, runCli } from "./lib/jobRunner.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "data");
 const JOB = "docs-scout-daily";
 
 function writeFactSheetFile({ dataDir, facts, sourceRows, failures, now, config }) {
-  const sheet = renderFactSheet({
-    facts,
-    sources: sourceRows,
-    failures,
-    mode: "daily",
-    generatedAt: now,
-    maxBodyChars: config.factsheet?.maxBodyChars ?? 4000,
-  });
-  const dir = path.join(dataDir, "facts");
-  fs.mkdirSync(dir, { recursive: true });
-  const stem = stemFor(now, "daily");
-  const file = path.join(dir, `${stem}.txt`);
-  fs.writeFileSync(file, sheet, "utf8");
-  // The structured copy Sunday reads back. The ledger will not hand these facts
-  // to the weekly run a second time, so if today's are not saved here they are
-  // simply gone by Sunday — see writer/lib/factsArchive.mjs.
-  saveFactsSidecar({ dataDir, stem, mode: "daily", now, facts });
-  return file;
+  // Also writes the structured copy Sunday reads back. The ledger will not hand
+  // these facts to the weekly run a second time, so if today's are not saved
+  // there they are simply gone by Sunday: see collector/lib/factsArchive.mjs.
+  return persistRunFacts({ dataDir, stem: stemFor(now, "daily"), mode: "daily", now, facts, sourceRows, failures, config });
 }
 
 /**
@@ -265,13 +250,4 @@ async function main(argv) {
   return summary.error ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-  main(process.argv.slice(2))
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((err) => {
-      process.stderr.write(`docs-scout daily writer crashed: ${err?.stack || err}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, main, "docs-scout daily writer");

@@ -18,6 +18,7 @@
  * can page Anthony about an unreleased doc edit.
  */
 import { ghApi, GhError } from "../lib/gh.mjs";
+import { clip as clipText } from "../lib/text.mjs";
 
 export const id = "codex-docs-dir";
 export const title = "openai/codex docs/";
@@ -26,9 +27,10 @@ export const brief = "ai-tools";
 export const tier = "official";
 export const modes = ["weekly"];
 
+const TRUNCATED = "\n…(truncated)";
+
 function clip(text, max) {
-  const s = String(text ?? "").trim();
-  return s.length > max ? `${s.slice(0, max)}\n…(truncated)` : s;
+  return clipText(String(text ?? "").trim(), max, TRUNCATED);
 }
 
 export async function collect(ctx) {

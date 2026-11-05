@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertSafeMediaPath, driveRelative, refreshArchiveIndexes, sha256, slug, upsertArtifact, validateMediaRoot } from "./media.mjs";
 import { loadConfig as loadProjectConfig } from "../collector/lib/config.mjs";
+import { execFileP } from "../writer/lib/exec.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_PYTHON = "/Users/anthony/Projects/video-transcriber/.venv/bin/python3";
@@ -29,16 +30,6 @@ print("\n__DOCS_SCOUT_JSON__\n" + json.dumps({
     "engine": "mlx-whisper " + model.rsplit("/", 1)[-1],
 }))
 `;
-
-function execFileP(execImpl, command, args, options) {
-  return new Promise((resolve) => {
-    try {
-      execImpl(command, args, options, (error, stdout, stderr) => resolve({ error, stdout: String(stdout || ""), stderr: String(stderr || "") }));
-    } catch (error) {
-      resolve({ error, stdout: "", stderr: String(error?.message || error) });
-    }
-  });
-}
 
 function hms(seconds) {
   const value = Math.max(0, Math.floor(Number(seconds) || 0));

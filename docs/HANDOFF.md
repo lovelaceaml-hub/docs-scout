@@ -1,5 +1,19 @@
 # Docs Scout: Handoff
 
+## November 4, 2026 (follow-up refactors, Drive floor, archive remote check)
+
+### What Changed
+
+1. **Shared code.** `writer/lib/jobRunner.mjs` (entry block and fact-sheet save for daily and weekly), `writer/lib/exec.mjs` (execFileP), `collector/lib/text.mjs` (clip), `writer/lib/text.mjs` (clean). No change in what the jobs write or print.
+2. **`scripts/build-guide.mjs` split** into `scripts/build-guide/` (common, surfaces, prompts, candidates, citations). The main file is 361 lines and re-exports the same 29 names.
+3. **Drive floor.** A drop of up to `maxDelete` entries (default 50) is now allowed and becomes the new floor. A bigger drop is still refused; to accept one on purpose run `npm run archive -- --accept-drive-shrink` once.
+4. **Archive remote check.** Before committing to the archive checkout, its `origin` must be `lovelaceaml-hub/docs-scout-archive` (from `repositoryWeb`). A different checkout is refused without adding anything.
+5. **Proposal, not built:** a media-only Sunday run on the Mac, and the archive-deletions issue: [docs/reviews/2026-11-04-media-only-proposal.md](reviews/2026-11-04-media-only-proposal.md).
+
+### Worth knowing
+
+- If the Mac's docs-scout-archive checkout uses an unusual remote (an ssh host alias, for example), the remote check will refuse the archive commit and the weekly heartbeat goes red with "archive remote check failed". Fix by pointing `origin` at github.com.
+
 ## November 3, 2026 (review, cloud timers off, four small fixes)
 
 Full review: [docs/reviews/2026-11-03-review.md](reviews/2026-11-03-review.md). Draft pull request, not merged.
