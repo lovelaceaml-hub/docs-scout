@@ -281,6 +281,9 @@
           "area": "codex",
           "brief": "ai-tools",
           "_note": "August 2026: the root developers.openai.com/llms.txt was restructured into 'Documentation sets'/'Common tasks' headings, so the old 'Codex — ' sectionPrefix matched nothing and this source went silent. /codex/llms.txt now resolves (302 to learn.chatgpt.com/docs/llms.txt) and is Codex-only, so drive from it directly with no prefix filter.",
+          "excludeUrlPatterns": ["developers\\.openai\\.com/community/codex-for-oss(?:$|[?#])"],
+          "octetStreamMarkdownUrls": ["https://learn.chatgpt.com/docs/codex-manual.md"],
+          "_contentType_note": "The Codex for OSS community page is HTML, so the markdown-only body watcher excludes it. Codex Manual is genuine Markdown with frontmatter but the server sends application/octet-stream; allow that MIME only for this exact URL and require Markdown document structure.",
           "maxPagesPerRun": { "daily": 20, "weekly": 50 }
         },
         {
@@ -354,9 +357,9 @@
     },
 
     "reddit": {
-      "enabled": true,
+      "enabled": false,
       "modes": ["weekly"],
-      "_note": "Atom only — every Reddit JSON host answers 403 (verified 2026-07-31), so there is no score or comment count to threshold on. /top/.rss?t=week makes Reddit do the ranking and maxPerSub is the cap. Requests are serial and spaced; empty 429s are normal and retried by lib/http.mjs.",
+      "_note": "Disabled 2026-12-04 after Reddit retired RSS on November 13, 2026. Reddit's own help center says feeds outside communities you moderate have no replacement. Live /top/.rss requests now return a 404 Atom feed titled Not Found. Keep the adapter and fixtures for reference, but do not poll dead URLs.",
       "spacingMs": 15000,
       "window": "week",
       "limit": 25,

@@ -75,7 +75,7 @@ notes, Midjourney, Stability, Black Forest Labs and LM Studio.
 
 **Once a week** — Anthropic Academy, Vercel Academy, OpenAI Academy, Next.js Learn and the
 Supabase YouTube channel, watching for courses and sessions that were not there before; the
-community sweep (Reddit, Hacker News, GitHub issues and discussions, curated lists); and for
+community sweep (Hacker News, GitHub issues and discussions, curated lists); and for
 the AI world, DeepMind, Simon Willison, Ars Technica, 9to5Mac filtered to AI, llama.cpp, and
 Tibo's X timeline read through a public mirror.
 

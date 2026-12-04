@@ -183,6 +183,25 @@ test("one page served as HTML fails alone and the rest of the index continues", 
   assert.ok(result.notes.some((n) => /1 unreadable/.test(n)));
 });
 
+test("configured non-markdown pages are excluded and exact octet-stream Markdown stays readable", async () => {
+  const index = `${INDEX}\n- [Codex OSS community](https://tool.example/community/codex-for-oss): Community page.`;
+  const cfg = {
+    indexes: [{
+      ...DOCS_CFG.indexes[0],
+      excludeUrlPatterns: ["community/codex-for-oss(?:$|[?#])"],
+      octetStreamMarkdownUrls: ["https://tool.example/docs/skills.md"],
+    }],
+  };
+  const responses = docsResponses(HOOKS_V1, SKILLS_V1, index);
+  responses["https://tool.example/docs/skills.md"].contentType = "application/octet-stream";
+  const ctx = fakeCtx(cfg, responses);
+
+  const result = await docsPages.collect(ctx);
+  assert.equal(result.seenCount, 2);
+  assert.ok(!ctx.requested.includes("https://tool.example/community/codex-for-oss"));
+  assert.ok(!result.notes.some((note) => /unreadable/.test(note)));
+});
+
 test("one dead index costs only that product; all of them dead is a dead source", async () => {
   const cfg = {
     indexes: [

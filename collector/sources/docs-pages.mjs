@@ -58,14 +58,21 @@ function indexState(state, indexId) {
  * Fetch one page's markdown. Returns null when the page is not really there —
  * a genuine 404, or one of the 200-shaped ones.
  */
-async function fetchPage(ctx, url) {
+async function fetchPage(ctx, url, { allowOctetStream = false } = {}) {
   const res = await ctx.fetchText(url, {
-    expect: "markdown",
-    accept: "text/markdown, text/plain;q=0.9",
+    expect: allowOctetStream ? ["markdown", "application/octet-stream"] : "markdown",
+    accept: "text/markdown, text/plain;q=0.9, application/octet-stream;q=0.8",
     allow404: true,
   });
   if (res.missing) return null;
   if (looksMissing(res.body)) return null;
+  const octetStreamMarkdown =
+    allowOctetStream &&
+    res.contentType?.toLowerCase().includes("application/octet-stream");
+  const hasMarkdownStructure = /^\s*(?:---\s*$|#{1,6}\s|>\s)/m.test(res.body);
+  if (octetStreamMarkdown && !hasMarkdownStructure) {
+    throw Object.assign(new Error(`${url} returned application/octet-stream without a Markdown document structure`), { kind: "format" });
+  }
   return res.body;
 }
 
@@ -87,6 +94,7 @@ async function collectIndex(ctx, index, out) {
     const exclusions = index.excludeUrlPatterns || [];
     return !exclusions.some((pattern) => new RegExp(pattern, "i").test(page.mdUrl));
   });
+  const octetStreamMarkdownUrls = new Set(index.octetStreamMarkdownUrls || []);
 
   if (pages.length === 0) {
     throw new Error(
@@ -117,7 +125,9 @@ async function collectIndex(ctx, index, out) {
     let body = "";
     if (fetchedNew < newPageLimit) {
       try {
-        const md = await fetchPage(ctx, page.mdUrl);
+        const md = await fetchPage(ctx, page.mdUrl, {
+          allowOctetStream: octetStreamMarkdownUrls.has(page.mdUrl),
+        });
         fetchedNew += 1;
         if (md) body = normalise(md).slice(0, index.maxTextChars ?? 6000);
       } catch (err) {
@@ -181,7 +191,9 @@ async function collectIndex(ctx, index, out) {
   for (const page of slice) {
     let md;
     try {
-      md = await fetchPage(ctx, page.mdUrl);
+      md = await fetchPage(ctx, page.mdUrl, {
+        allowOctetStream: octetStreamMarkdownUrls.has(page.mdUrl),
+      });
       polled += 1;
     } catch (err) {
       // One unreadable page is not a dead source.

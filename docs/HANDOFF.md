@@ -1,5 +1,12 @@
 # Docs Scout: Handoff
 
+## December 4, 2026 source refresh
+
+- The Claude Code changelog now parses its current Markdown version headings and release dates as well as the older MDX `<Update>` blocks.
+- The Supabase OpenAPI JSON schema and OAuth-protected MCP endpoint are excluded from the Markdown page poller. The Codex for OSS community page is HTML and is excluded from the Codex Markdown body poller. Codex Manual remains tracked because it is valid Markdown served as `application/octet-stream`, which is allowed only for that exact URL and only when the body has Markdown structure.
+- Reddit's public RSS feeds were retired on November 13, 2026, with no replacement for unmoderated community feeds. The configured Reddit source is disabled. Its adapter and tests remain for historical reference.
+- Verify with `node --test tests/sources.test.mjs tests/watchers.test.mjs`, `npm run weekly:dry`, and a single scheduled weekly run when checking the full writer and heartbeat.
+
 ## November 4, 2026 (follow-up refactors, Drive floor, archive remote check)
 
 ### What Changed
