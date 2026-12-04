@@ -41,7 +41,21 @@ export async function collect(ctx) {
   }
   ctx.state.bodyHash = hash;
 
-  const blocks = tagBlocks(res.body, "Update");
+  let blocks = tagBlocks(res.body, "Update");
+  if (blocks.length === 0) {
+    // The published page changed from MDX <Update> blocks to Markdown version
+    // headings. Keep the same version key and extract the release date from
+    // the first date line after each heading.
+    const headings = [...res.body.matchAll(/^\*\*(\d+\.\d+\.\d+)\*\*\s*$/gm)];
+    blocks = headings.map((heading, index) => {
+      const start = heading.index + heading[0].length;
+      const end = headings[index + 1]?.index ?? res.body.length;
+      const section = res.body.slice(start, end).trim();
+      const date = section.match(/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s+\d{4}$/m)?.[0];
+      const inner = date ? section.replace(date, "").trim() : section;
+      return { attrs: { label: heading[1], description: date }, inner };
+    });
+  }
   if (blocks.length === 0) {
     // The page fetched fine but stopped looking like itself. That is a source
     // change worth being told about, not an empty result to shrug at.

@@ -83,6 +83,9 @@ async function collectIndex(ctx, index, out) {
     sectionPrefix: index.sectionPrefix,
     pathPrefix: index.pathPrefix,
     appendMd: index.appendMd,
+  }).filter((page) => {
+    const exclusions = index.excludeUrlPatterns || [];
+    return !exclusions.some((pattern) => new RegExp(pattern, "i").test(page.mdUrl));
   });
 
   if (pages.length === 0) {

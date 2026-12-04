@@ -290,6 +290,8 @@
           "area": "supabase",
           "brief": "web-stack",
           "_note": "The ROOT llms.txt — /docs/llms.txt is a 404. Only ~31 guides, so a weekly run covers all of them.",
+          "excludeUrlPatterns": ["\\.json(?:$|[?#])", "mcp\\.supabase\\.com/mcp(?:$|[?#])"],
+          "_excludeUrlPatterns_note": "The index also lists the OpenAPI JSON schema and the hosted MCP endpoint. They are machine/API endpoints, not markdown documentation pages. The schema responds with JSON and the MCP endpoint requires OAuth, so neither belongs in the markdown page poller.",
           "maxPagesPerRun": { "daily": 12, "weekly": 40 }
         },
         {

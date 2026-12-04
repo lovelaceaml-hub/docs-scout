@@ -140,6 +140,19 @@ test("claude-code changelog parses versions, dates and notes", async () => {
   assert.doesNotMatch(items[1].text, /<Update/);
 });
 
+test("claude-code changelog parses the current Markdown version format", async () => {
+  const cfg = { url: "https://code.claude.com/docs/en/changelog.md", maxItems: 12 };
+  const body = `# Claude Code changelog\n\n**2.1.336**\n\nDecember 3, 2026\n\n**Added**\n\n* Added a feature\n\n**2.1.335**\n\nDecember 2, 2026\n\n**Fixed**\n\n* Fixed a bug\n`;
+  const ctx = fakeCtx(cfg, { [cfg.url]: { body, contentType: "text/markdown" } });
+
+  const { items, seenCount } = await claudeCode.collect(ctx);
+  assert.equal(seenCount, 2);
+  assert.equal(items[0].key, "claude-code@2.1.336");
+  assert.equal(items[0].published.slice(0, 10), "2026-12-03");
+  assert.match(items[0].text, /Added a feature/);
+  assert.equal(items[1].version, "2.1.335");
+});
+
 test("claude-code changelog reports nothing when the page has not changed", async () => {
   const cfg = { url: "https://code.claude.com/docs/en/changelog.md" };
   const state = {};
