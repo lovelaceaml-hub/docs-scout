@@ -140,7 +140,7 @@ And once a week, on top of that:
 | OpenAI Academy | academy.openai.com — sessions and resources |
 | Next.js Learn | nextjs.org/learn — courses and chapters |
 | Supabase on YouTube | the channel feed, with each video's full description |
-| Reddit | the week's top posts in 8 subreddits, whole post included |
+| Reddit (switched off) | was the week's top posts in 8 subreddits; Reddit retired its public feeds in November 2026 |
 | Hacker News | 5 searches, only stories that got real attention |
 | GitHub issues | the handful of issues per repo that hundreds of people reacted to |
 | GitHub discussions | feature requests and design arguments that are actually live |
@@ -161,6 +161,10 @@ Claude Code repo takes about 290 issues a day. Two things do the filtering:
   thumbs up and a design argument forty people join are both worth knowing about.
 - **A cap** of five per subreddit, per repo, per list. The threshold keeps the quality
   up; the cap stops one viral week turning Sunday into forty bullets.
+
+*Reddit has been switched off since December 4, 2026 (Reddit retired the public feeds this
+source read). The two paragraphs below describe how it worked, and still apply if a
+replacement feed appears and it is switched back on.*
 
 **Reddit is the exception, and honestly so.** Reddit blocks everything except its plain
 feed, and that feed does not publish a score — so instead of pretending to a number,
