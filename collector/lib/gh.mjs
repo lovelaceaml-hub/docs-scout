@@ -53,11 +53,6 @@ export function findGh() {
   return cachedPath;
 }
 
-/** Test seam — lets the suite run without gh installed, and without a network. */
-export function _setGhPath(p) {
-  cachedPath = p;
-}
-
 function runGh(args, { timeoutMs = 60000, exec = execFile } = {}) {
   const bin = findGh();
   if (!bin) {

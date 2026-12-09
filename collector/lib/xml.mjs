@@ -134,9 +134,3 @@ export function firstText(xml, name) {
   if (blocks.length === 0) return null;
   return textOf(blocks[0].inner);
 }
-
-/** The first `<name>` block's attributes. `null` when absent. */
-export function firstAttrs(xml, name) {
-  const blocks = tagBlocks(xml, name);
-  return blocks.length === 0 ? null : blocks[0].attrs;
-}
