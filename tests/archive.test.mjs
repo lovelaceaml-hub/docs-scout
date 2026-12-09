@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { exportTextArchive } from "../archive/export-text.mjs";
 import { buildToc } from "../archive/toc.mjs";
-import { countArchiveEntries, syncArchiveToDrive, validateDriveTarget } from "../archive/sync-drive.mjs";
+import { syncArchiveToDrive, validateDriveTarget } from "../archive/sync-drive.mjs";
 import { verifyArchive } from "../archive/verify.mjs";
 import { refreshTextArchive } from "../archive/refresh.mjs";
 

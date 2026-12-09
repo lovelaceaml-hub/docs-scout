@@ -63,7 +63,8 @@ node collector/main.mjs --mode daily --dry-run     # plain text
 node collector/main.mjs --mode daily --read        # the same thing, as a page in your browser
 ```
 
-Twenty-one sources are live, covering all three briefs.
+Twenty of the twenty-one configured sources are live, covering all three briefs. Reddit is
+switched off: its public feeds were retired in November 2026 (see [Handoff](docs/HANDOFF.md)).
 
 **Every day** — the Vercel changelog, the Codex + ChatGPT changelog, the Claude Code
 changelog, GitHub releases for Claude Code, Codex and Ollama (stable releases only, never an
