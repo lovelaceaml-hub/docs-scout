@@ -9,6 +9,17 @@ already pays for. `writer/lib/cliPaths.mjs` probes `~/.local/bin` first (where a
 live), then the usual system locations — the same probe order as the-room's
 `orchestrator/lib/cli-paths.js`, because launchd starts jobs with a near-empty PATH.
 
+**Claude goes through the shared runner.** On this Mac every Claude call (triage, alerts,
+briefs, guide updates) runs `~/Automation/bin/claude-run` from
+[automation-scripts](https://github.com/lovelaceaml-hub/automation-scripts/blob/main/claude-runner/README.md)
+instead of `claude` directly. The runner owns the sign-in (the long-lived token in Keychain
+item `claude-unattended` when it exists, otherwise the normal `claude` login), the clean
+environment, the isolation flags and the timeout. A failure is logged as `signed-out`,
+`limit-reached`, `timeout` or `failed` with Claude's one-line reason, so a dead sign-in
+reads as "signed-out" in `daily.log` instead of `exit 1:`. When the runner is missing
+(GitHub Actions) `claude` is called directly as before. Set
+`DOCS_SCOUT_CLAUDE_RUNNER=off` to skip the runner, or to a path to use another copy.
+
 The weekly run also needs the **`gh` CLI, logged in** — the GitHub community sources
 (issues, discussions, awesome lists, the `openai/codex` docs folder) go through it rather
 than through raw HTTPS. That way no token is ever stored, read or logged by this repo:

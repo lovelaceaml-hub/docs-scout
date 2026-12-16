@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateModel, runStructured, AiError, _internal } from "../writer/ai.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { validateModel, runStructured, runClaude, claudeRunnerPath, AiError, _internal } from "../writer/ai.mjs";
 
 test("validateModel accepts every known claude and codex model", () => {
   for (const m of ["opus", "fable", "sonnet", "haiku"]) assert.doesNotThrow(() => validateModel("claude", m));
@@ -115,4 +118,71 @@ test("_internal.explainFailure falls back to stdout only when stderr is empty", 
   assert.equal(_internal.explainFailure("\n", expired), expired);
   assert.equal(_internal.explainFailure("Error: real cause", expired), "Error: real cause");
   assert.equal(_internal.explainFailure("", ""), "");
+});
+
+// --- the shared Claude runner (automation-scripts bin/claude-run) ---------
+
+function fakeRunner(behaviour) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ds-runner-"));
+  const bin = path.join(dir, "claude-run");
+  // The child gets a clean environment, so the folder is written into the script.
+  fs.writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/args"\n/bin/cat > "${dir}/stdin"\n${behaviour}\n`);
+  fs.chmodSync(bin, 0o755);
+  return { dir, bin };
+}
+
+async function withRunner(behaviour, fn) {
+  const { dir, bin } = fakeRunner(behaviour);
+  const saved = process.env.DOCS_SCOUT_CLAUDE_RUNNER;
+  process.env.DOCS_SCOUT_CLAUDE_RUNNER = bin;
+  try {
+    return await fn(dir);
+  } finally {
+    if (saved === undefined) delete process.env.DOCS_SCOUT_CLAUDE_RUNNER;
+    else process.env.DOCS_SCOUT_CLAUDE_RUNNER = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("claudeRunnerPath uses ~/Automation/bin/claude-run when present, and can be turned off", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ds-home-"));
+  try {
+    assert.equal(claudeRunnerPath({}, home), null);
+    const bin = path.join(home, "Automation", "bin", "claude-run");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, "#!/bin/sh\n");
+    fs.chmodSync(bin, 0o755);
+    assert.equal(claudeRunnerPath({}, home), bin);
+    assert.equal(claudeRunnerPath({ DOCS_SCOUT_CLAUDE_RUNNER: "off" }, home), null);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("runClaude goes through the runner: prompt on stdin, model and timeout as flags", async () => {
+  await withRunner("printf 'the answer\\n'", async (dir) => {
+    const out = await runClaude("triage these facts", { model: "haiku", timeoutMs: 90000 });
+    assert.equal(out, "the answer");
+    assert.equal(fs.readFileSync(path.join(dir, "stdin"), "utf8"), "triage these facts");
+    assert.deepEqual(fs.readFileSync(path.join(dir, "args"), "utf8").trim().split("\n"),
+      ["--model", "haiku", "--timeout", "90", "--caller", "docs-scout"]);
+  });
+});
+
+test("runClaude names a signed-out runner failure and keeps the runner's one-line reason", async () => {
+  await withRunner("echo 'claude-run: signed-out: Failed to authenticate: run claude auth login' >&2; exit 10", async () => {
+    await assert.rejects(runClaude("x", { model: "haiku" }), (e) => {
+      assert.equal(e.kind, "signed-out");
+      assert.match(e.message, /^signed-out \(exit 10\): signed-out: Failed to authenticate/);
+      return true;
+    });
+  });
+});
+
+test("runClaude maps limit, timeout and other runner exits", async () => {
+  for (const [code, kind] of [[11, "limit-reached"], [12, "timeout"], [13, "failed"]]) {
+    await withRunner(`exit ${code}`, async () => {
+      await assert.rejects(runClaude("x", { model: "haiku" }), (e) => e.kind === kind);
+    });
+  }
 });
