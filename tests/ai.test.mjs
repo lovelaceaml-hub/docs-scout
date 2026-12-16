@@ -108,3 +108,11 @@ test("runStructured never throws even when the model call itself throws", async 
   const result = await runStructured({ run, prompt: "x", schema });
   assert.equal(result.ok, false);
 });
+
+test("_internal.explainFailure falls back to stdout only when stderr is empty", () => {
+  const expired = "Failed to authenticate: this login reached its time limit and cannot be renewed.";
+  assert.equal(_internal.explainFailure("", expired), expired);
+  assert.equal(_internal.explainFailure("\n", expired), expired);
+  assert.equal(_internal.explainFailure("Error: real cause", expired), "Error: real cause");
+  assert.equal(_internal.explainFailure("", ""), "");
+});
