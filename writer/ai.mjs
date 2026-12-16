@@ -158,9 +158,13 @@ function runChild({ bin, args = [], stdinText = "", timeoutMs = 120000 }) {
   });
 }
 
-/** The bit of a CLI's stderr that is actually the error, not its whole transcript. */
-function explainFailure(stderr) {
-  const lines = String(stderr || "")
+/**
+ * The bit of a CLI's output that is actually the error, not its whole transcript.
+ * Claude prints an expired sign-in on stdout with stderr empty, so stdout is the fallback.
+ */
+function explainFailure(stderr, stdout = "") {
+  const text = String(stderr || "").trim() ? String(stderr) : String(stdout || "");
+  const lines = text
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
@@ -175,7 +179,7 @@ function explainFailure(stderr) {
       }
     }
   }
-  return (picked.length ? picked.join(" ") : String(stderr || "")).slice(0, 600);
+  return (picked.length ? picked.join(" ") : text.trim()).slice(0, 600);
 }
 
 // --- model catalogue -------------------------------------------------------
@@ -226,7 +230,7 @@ export async function listAntigravityModels({ refresh = false, now = Date.now() 
     timeoutMs: AGY_MODELS_TIMEOUT_MS,
   });
   if (timedOut) throw new AiError("antigravity", `\`agy models\` timed out after ${AGY_MODELS_TIMEOUT_MS}ms`);
-  if (code !== 0) throw new AiError("antigravity", `\`agy models\` exit ${code}: ${explainFailure(stderr)}`);
+  if (code !== 0) throw new AiError("antigravity", `\`agy models\` exit ${code}: ${explainFailure(stderr, stdout)}`);
   const models = stdout
     .split("\n")
     .map((l) => l.trim())
@@ -304,7 +308,7 @@ export async function runClaude(prompt, { model = "sonnet", timeoutMs = 120000 }
   const args = ["-p", "--model", model, ...CLAUDE_ISOLATION];
   const { code, stdout, stderr, timedOut } = await runChild({ bin, args, stdinText: prompt, timeoutMs });
   if (timedOut) throw new AiError("claude", `timed out after ${timeoutMs}ms`);
-  if (code !== 0) throw new AiError("claude", `exit ${code}: ${explainFailure(stderr)}`);
+  if (code !== 0) throw new AiError("claude", `exit ${code}: ${explainFailure(stderr, stdout)}`);
   const out = stdout.trim();
   if (!out) throw new AiError("claude", "returned an empty response");
   return out;
@@ -354,7 +358,7 @@ export async function runCodex(prompt, { model = "gpt-5.6-terra", timeoutMs = 12
     args.push("--output-last-message", last, "-");
     const { code, stdout, stderr, timedOut } = await runChild({ bin, args, stdinText: prompt, timeoutMs });
     if (timedOut) throw new AiError("codex", `timed out after ${timeoutMs}ms`);
-    if (code !== 0) throw new AiError("codex", `exit ${code}: ${explainFailure(stderr)}`);
+    if (code !== 0) throw new AiError("codex", `exit ${code}: ${explainFailure(stderr, stdout)}`);
     // The file is the reliable channel; stdout (banner + echoed prompt) is only the fallback.
     if (fs.existsSync(last)) {
       const text = fs.readFileSync(last, "utf8").trim();
@@ -390,7 +394,7 @@ export async function runAntigravity(prompt, { model = null, timeoutMs = 120000 
   args.push("--print-timeout", `${Math.max(Math.floor(timeoutMs / 1000) - 5, 30)}s`);
   const { code, stdout, stderr, timedOut } = await runChild({ bin, args, stdinText: "", timeoutMs });
   if (timedOut) throw new AiError("antigravity", `timed out after ${timeoutMs}ms`);
-  if (code !== 0) throw new AiError("antigravity", `exit ${code}: ${explainFailure(stderr)}`);
+  if (code !== 0) throw new AiError("antigravity", `exit ${code}: ${explainFailure(stderr, stdout)}`);
   const out = stdout.trim();
   if (!out) throw new AiError("antigravity", "returned an empty response");
   return out;
