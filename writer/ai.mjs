@@ -300,10 +300,52 @@ const CLAUDE_ISOLATION = [
   "Bash Read Write Edit Glob Grep WebFetch WebSearch Task NotebookEdit",
 ];
 
+/**
+ * The shared Claude runner on this Mac (lovelaceaml-hub/automation-scripts,
+ * bin/claude-run). It owns sign-in (the Keychain "claude-unattended" token when
+ * it exists, else the normal login), the clean environment, the isolation
+ * flags, the timeout and the failure kinds, for every unattended job at once.
+ * DOCS_SCOUT_CLAUDE_RUNNER points at another copy, or "off" to call `claude`
+ * directly. Where it is missing (GitHub Actions) the direct path below is used.
+ */
+export function claudeRunnerPath(env = process.env, home = os.homedir()) {
+  const setting = String(env.DOCS_SCOUT_CLAUDE_RUNNER || "").trim();
+  if (setting === "off") return null;
+  const candidate = setting || path.join(home, "Automation", "bin", "claude-run");
+  try {
+    fs.accessSync(candidate, fs.constants.X_OK);
+    return fs.statSync(candidate).isFile() ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
+/** claude-run's exit codes, as words for the log and for callers. */
+export const RUNNER_FAILURES = { 2: "bad-arguments", 3: "no-cli", 10: "signed-out", 11: "limit-reached", 12: "timeout", 13: "failed" };
+
+async function runClaudeViaRunner(runner, prompt, model, timeoutMs) {
+  const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
+  const args = ["--model", model, "--timeout", String(seconds), "--caller", "docs-scout"];
+  // The runner stops claude at `seconds`; this outer limit only catches a runner that hangs.
+  const { code, stdout, stderr, timedOut } = await runChild({ bin: runner, args, stdinText: prompt, timeoutMs: timeoutMs + 15000 });
+  if (timedOut) throw Object.assign(new AiError("claude", `timed out after ${timeoutMs}ms`), { kind: "timeout" });
+  if (code !== 0) {
+    const kind = RUNNER_FAILURES[code] || "failed";
+    // The runner's stderr is one line that never holds prompt or answer text.
+    const why = String(stderr || "").trim().replace(/^claude-run:\s*/, "").slice(0, 400);
+    throw Object.assign(new AiError("claude", `${kind} (exit ${code}): ${why || "no details"}`), { kind });
+  }
+  const out = stdout.trim();
+  if (!out) throw Object.assign(new AiError("claude", "returned an empty response"), { kind: "failed" });
+  return out;
+}
+
 /** Headless Claude. `claude -p` reads the prompt from stdin in print mode. */
 export async function runClaude(prompt, { model = "sonnet", timeoutMs = 120000 } = {}) {
   requireProvider("claude");
   validateModel("claude", model);
+  const runner = claudeRunnerPath();
+  if (runner) return runClaudeViaRunner(runner, prompt, model, timeoutMs);
   const bin = requireCli("claude");
   const args = ["-p", "--model", model, ...CLAUDE_ISOLATION];
   const { code, stdout, stderr, timedOut } = await runChild({ bin, args, stdinText: prompt, timeoutMs });
