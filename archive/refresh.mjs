@@ -73,7 +73,15 @@ export async function refreshTextArchive({
       if (importFailures.length) errors.push(`${importFailures.length} manual video import(s) need attention`);
       // One public item at most. Heavy download/transcription work therefore
       // cannot turn the weekly archive refresh into an unbounded batch.
-      publicVideo = await publicFn({ config, dataDir, now, log });
+      const tool = archiveCfg.media.companion;
+      if (tool && !fs.existsSync(tool)) {
+        // Retired in December 2026. Checked before any download, so the queue
+        // stays as it is and the rest of the weekly run can succeed.
+        publicVideo = { attempted: 0, ok: true, skipped: true, reason: "Video Transcriber is not on this machine" };
+        log(`archive: public videos skipped: ${publicVideo.reason}`);
+      } else {
+        publicVideo = await publicFn({ config, dataDir, now, log });
+      }
 
       try {
         const queueFile = videoQueue?.queueFile || path.join(dataDir, "video-queue", "queue.json");
