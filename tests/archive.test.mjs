@@ -184,6 +184,58 @@ test("the weekly refresh consumes at most one public video queue item", async ()
   assert.equal(result.publicVideo.attempted, 1);
 });
 
+test("the weekly refresh skips public videos with a note when Video Transcriber is absent", async () => {
+  const root = temp();
+  const dataDir = path.join(root, "data");
+  const projectRoot = path.join(root, "project");
+  const companion = path.join(root, "video-transcriber", "companion");
+  fs.mkdirSync(projectRoot, { recursive: true });
+  seedCorpus(dataDir);
+  const queueFile = path.join(dataDir, "video-queue", "queue.json");
+  fs.mkdirSync(path.dirname(queueFile), { recursive: true });
+  const before = JSON.stringify({ version: 1, items: [{ id: "waiting", mode: "public", status: "retry-wait", attempts: 2 }] });
+  fs.writeFileSync(queueFile, before);
+  let publicCalls = 0;
+  let imports = 0;
+  const notes = [];
+  const run = () => refreshTextArchive({
+    config: {
+      archive: {
+        repository: path.join(root, "archive"),
+        repositoryWeb: "https://github.com/example/archive",
+        products: ["claude-code"],
+        corpora: [corpus],
+        media: { enabled: true, companion },
+      },
+      output: { driveFolder: path.join(root, "GoogleDrive-test", "My Drive", "Automation", "Docs Scout") },
+    },
+    dataDir,
+    projectRoot,
+    pull: false,
+    syncDrive: false,
+    push: false,
+    queueFn: () => ({ queueFile, queue: JSON.parse(before), counts: { total: 1, manual: 0, public: 1 } }),
+    watchFn: async () => { imports += 1; return { imported: 0, results: [] }; },
+    publicFn: async () => { publicCalls += 1; return { attempted: 1, ok: true, id: "waiting" }; },
+    commitFn: async () => ({ committed: false, pushed: false, nothingToCommit: true, error: null }),
+    log: (line) => notes.push(line),
+  });
+
+  const result = await run();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.errors, []);
+  assert.equal(publicCalls, 0);
+  assert.equal(imports, 1, "finished videos dropped in by hand are still imported");
+  assert.equal(result.publicVideo.skipped, true);
+  assert.equal(notes.filter((line) => line.includes("public videos skipped")).length, 1);
+  assert.equal(fs.readFileSync(queueFile, "utf8"), before, "the queue is untouched");
+  assert.ok(result.exported, "the text archive is still written");
+
+  fs.mkdirSync(companion, { recursive: true });
+  await run();
+  assert.equal(publicCalls, 1, "with the tool back, videos resume");
+});
+
 test("syncArchiveToDrive passes --whole-file and --max-delete but NOT --ignore-times in rsync argument list", async () => {
   const root = temp();
   const archiveRoot = path.join(root, "archive");
